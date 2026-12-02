@@ -39,6 +39,7 @@ type TwitchPlayer = {
   play: () => void
   pause: () => void
   getCurrentTime?: () => number
+  getDuration?: () => number
   seek?: (seconds: number) => void
   getVolume?: () => number
   setVolume?: (volume: number) => void
@@ -266,9 +267,12 @@ async function twitchPlayer(
       play,
       pause,
       seek: (delta) => {
+        if (typeof player.seek !== 'function' || typeof player.getCurrentTime !== 'function') return false
         try {
-          const now = player.getCurrentTime?.() ?? 0
-          player.seek?.(Math.max(0, now + delta))
+          // En un directo no hay linea de tiempo: el salto no se aplica.
+          const total = player.getDuration?.() ?? 0
+          if (!Number.isFinite(total) || total <= 0) return false
+          player.seek(Math.max(0, player.getCurrentTime() + delta))
           return true
         } catch {
           /* el player aún no admite saltos */
@@ -276,9 +280,9 @@ async function twitchPlayer(
         }
       },
       volume: (delta) => {
+        if (typeof player.setVolume !== 'function' || typeof player.getVolume !== 'function') return false
         try {
-          const level = player.getVolume?.() ?? 1
-          player.setVolume?.(Math.min(1, Math.max(0, level + delta / 100)))
+          player.setVolume(Math.min(1, Math.max(0, player.getVolume() + delta / 100)))
           return true
         } catch {
           /* el player aún no tiene volumen */
