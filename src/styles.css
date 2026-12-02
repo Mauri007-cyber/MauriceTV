@@ -2,7 +2,7 @@
   --bg: #04050c;
   --ink: #eef2f8;
   --muted: #97a3b6;
-  --faint: #5b6678;
+  --faint: #7a879c;
   --cyan: #5ee7ff;
   --magenta: #ff4fd8;
   --line: rgba(255, 255, 255, 0.09);
@@ -224,7 +224,6 @@ code {
 }
 
 .card {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -430,12 +429,6 @@ select:focus {
   font-size: 22px;
 }
 
-.overlay-actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
 .player {
   display: flex;
   flex: 1;
@@ -605,7 +598,6 @@ select:focus {
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 0;
   width: 480px;
   height: 480px;
   pointer-events: none;
@@ -629,6 +621,11 @@ select:focus {
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* En pantallas donde el QR flotante se montaria encima de la ultima tarjeta,
+   se esconde: el mismo QR sigue en Ajustes. */
+@media (max-width: 1500px), (max-height: 820px) {
   .pair {
     display: none;
   }
@@ -648,7 +645,7 @@ select:focus {
   }
 }
 
-/* Firma MauriceTV: wordmark de entrada. */
+/* Firma MauriceTV: wordmark de entrada y tarjetas escalonadas. */
 .intro {
   position: fixed;
   inset: 0;
@@ -739,7 +736,7 @@ select:focus {
   }
 }
 
-/* Inicio propio: ultimas usadas y fijadas. */
+/* Inicio propio: ultimas usadas, marcadas y fijadas. */
 .recents {
   display: flex;
   align-items: center;
@@ -778,12 +775,61 @@ select:focus {
   border-color: color-mix(in srgb, var(--brand) 45%, transparent);
 }
 
-.pin {
+/* La tarjeta y su estrella son hermanas: una tarjeta es un boton y dentro no
+   puede ir otro. La estrella va encima, en la esquina. */
+.card-wrap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.card-wrap > .card {
+  flex: 1;
+  width: 100%;
+}
+
+.pin-btn {
   position: absolute;
-  top: 14px;
-  right: 16px;
-  color: var(--brand);
-  font-size: 15px;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(8, 12, 22, 0.72);
+  color: var(--faint);
+  font-size: 16px;
   line-height: 1;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--brand) 60%, transparent));
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.pin-btn:hover,
+.pin-btn:focus-visible {
+  color: var(--ink);
+  border-color: rgba(94, 231, 255, 0.5);
+  background: rgba(8, 12, 22, 0.92);
+  outline: none;
+}
+
+.pin-btn.is-on {
+  color: var(--brand, var(--cyan));
+  border-color: color-mix(in srgb, var(--brand, var(--cyan)) 55%, transparent);
+}
+
+.overlay-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.qr-mini {
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px;
+  width: 132px;
+  height: 132px;
 }
