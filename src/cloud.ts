@@ -19,6 +19,7 @@ export type RoomHandlers = {
   onState?: (on: boolean) => void
   onRemotes?: (count: number) => void
   onLive?: (live: boolean) => void
+  onDebug?: (text: string) => void
 }
 
 // PeerJS public cloud: no account, no project, no keys. Data goes peer to peer.
@@ -83,6 +84,7 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   let closed = false
   let playing = false
   const conns = new Map<DataConnection, number>()
+  handlers.onDebug?.('P2P: conectando')
 
   // Also the heartbeat: every remote learns the real state even if a message was
   // lost, and the panel hears from the remote.
@@ -118,12 +120,17 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
     if (closed || (peer && !peer.destroyed)) return
     const next = new Peer(panelId(room), { debug: 0, ...NETWORK })
     peer = next
-    next.on('open', () => handlers.onLive?.(true))
+    next.on('open', () => {
+      handlers.onLive?.(true)
+      handlers.onDebug?.(`P2P listo · ${panelId(room)}`)
+    })
     next.on('disconnected', () => next.reconnect())
     next.on('connection', attach)
     next.on('error', (err) => {
+      const type = (err as { type?: string }).type ?? 'error'
+      handlers.onDebug?.(`P2P error: ${type}`)
       // After a reload the old socket can still hold the id for a moment.
-      if ((err as { type?: string }).type !== 'unavailable-id') return
+      if (type !== 'unavailable-id') return
       if (peer !== next) return
       peer = null
       handlers.onLive?.(false)

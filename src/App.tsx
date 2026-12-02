@@ -47,6 +47,7 @@ export default function App() {
   const [room, setRoom] = useState(() => readRoom())
   const [remoteBase, setRemoteBase] = useState(() => readRemoteBase())
   const [live, setLive] = useState(false)
+  const [diag, setDiag] = useState('P2P: arrancando')
   const [remotes, setRemotes] = useState(0)
   const [view, setView] = useState<View>('home')
   const [focus, setFocus] = useState(0)
@@ -180,6 +181,7 @@ export default function App() {
       onCommand: (command) => handleRef.current(command),
       onLive: setLive,
       onRemotes: setRemotes,
+      onDebug: setDiag,
     })
     roomRef.current = session
     return () => {
@@ -471,6 +473,9 @@ export default function App() {
                 Nueva sala
               </button>
             </div>
+            <p className="muted small">
+              Build <code>{__COMMIT__}</code> · <code>{diag}</code>
+            </p>
             <label>
               URL del mando (Vercel)
               <input
