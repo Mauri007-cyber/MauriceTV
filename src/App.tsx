@@ -183,6 +183,9 @@ export default function App() {
       }
       if (action === 'play') player.play()
       else player.pause()
+      // La barra responde al momento; los eventos del reproductor la corrigen
+      // si al final no arranco o no paro.
+      announce(action === 'play' ? 'playing' : 'paused')
     },
     [announce, notify],
   )
@@ -198,7 +201,7 @@ export default function App() {
       }
       // Solo se anuncia el salto si el reproductor ya lo aceptó.
       if (!player.seek(delta)) {
-        notify('El reproductor aún carga')
+        notify('El reproductor no aplicó el salto')
         return
       }
       notify(delta < 0 ? '−10 s' : '+10 s')
@@ -214,7 +217,7 @@ export default function App() {
         return
       }
       if (!player.volume(delta)) {
-        notify('El reproductor aún carga')
+        notify('El reproductor no aplicó el volumen')
         return
       }
       notify(delta > 0 ? 'Volumen arriba' : 'Volumen abajo')
@@ -396,6 +399,20 @@ export default function App() {
         return
       }
       if (command.k === 'click') {
+        // Con el reproductor abierto, el puntero sobre el video manda: izquierda
+        // retrocede, centro pausa o arranca y derecha avanza.
+        const box = playerBox.current
+        if (overlay?.kind === 'app' && box) {
+          const rect = box.getBoundingClientRect()
+          const { x, y } = point.current
+          if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+            const side = (x - rect.left) / Math.max(1, rect.width)
+            if (side < 0.34) seek(-10)
+            else if (side > 0.66) seek(10)
+            else mediaAction(media === 'playing' ? 'pause' : 'play')
+            return
+          }
+        }
         const node = document.elementFromPoint(point.current.x, point.current.y) as HTMLElement | null
         // The star sits above the card: it must pin, not open the app.
         const pinNode = node?.closest<HTMLElement>('[data-pin]')
@@ -412,7 +429,7 @@ export default function App() {
         node?.closest<HTMLElement>('button')?.click()
       }
     },
-    [focus, home, mediaAction, moveFocus, openApp, overlay, pinFocus, playerKey, toggleFocusedPin, view],
+    [focus, home, media, mediaAction, moveFocus, openApp, overlay, pinFocus, playerKey, seek, toggleFocusedPin, view],
   )
 
   const handleRef = useRef(handle)
@@ -499,6 +516,24 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [focus, home, moveFocus, openApp, overlay, pinFocus, playerKey, toggleFocusedPin, view])
+
+  // La ayuda de la barra dice solo lo que este reproductor permite de verdad.
+  const playerHint = [
+    caps.seek ? '← → 10 s (o clic a los lados)' : '',
+    caps.volume ? '↑ ↓ volumen' : '',
+    'OK play (o clic en el centro)',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  const openLink = (app: AppDef, raw: string) => {
+    if (!mediaTarget(app, raw)) {
+      notify(`No reconozco ese enlace de ${app.name}`)
+      return
+    }
+    saveEmbed(app.id, raw)
+    notify('Cargando')
+  }
 
   const saveEmbed = (id: string, value: string) => {
     const next = { ...embeds, [id]: value }
@@ -821,6 +856,15 @@ export default function App() {
               <h2>{overlay.app.name}</h2>
             </div>
             <div className="overlay-actions">
+              {overlay.app.embeddable && (
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => window.open(overlay.app.url, '_blank')}
+                >
+                  Abrir la web
+                </button>
+              )}
               <button type="button" className="ghost" onClick={() => togglePin(overlay.app.id)}>
                 {pins.includes(overlay.app.id) ? '★ Quitar de inicio' : '★ Fijar en inicio'}
               </button>
@@ -829,6 +873,33 @@ export default function App() {
               </button>
             </div>
           </header>
+          {overlay.app.embeddable && (
+            <form
+              className="player-nav"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const field = event.currentTarget.elements.namedItem('link')
+                openLink(overlay.app, field instanceof HTMLInputElement ? field.value : '')
+              }}
+            >
+              <input
+                key={overlay.app.id}
+                name="link"
+                defaultValue={embeds[overlay.app.id] ?? ''}
+                aria-label={`Qué abrir en ${overlay.app.name}`}
+                placeholder={
+                  overlay.app.id === 'youtube'
+                    ? 'Pega un vídeo o una playlist de YouTube y pulsa Abrir'
+                    : overlay.app.id === 'twitch'
+                      ? 'Canal de Twitch y pulsa Abrir'
+                      : 'Playlist, álbum o canción de Spotify y pulsa Abrir'
+                }
+              />
+              <button type="submit" className="ghost">
+                Abrir
+              </button>
+            </form>
+          )}
           {overlay.app.embeddable && mediaTarget(overlay.app, embeds[overlay.app.id] ?? '') ? (
             <div className="player">
               <div ref={playerBox} className="player-box" />
@@ -860,7 +931,7 @@ export default function App() {
                     Vol +
                   </button>
                 )}
-                <span className="player-hint">← → 10 s · ↑ ↓ volumen · OK play</span>
+                <span className="player-hint">{playerHint}</span>
                 <span className={`player-state${media === 'playing' ? ' is-on' : ''}`}>
                   {MEDIA_LABEL[media]}
                 </span>
@@ -878,33 +949,14 @@ export default function App() {
           ) : overlay.app.embeddable ? (
             <div className="notice">
               <p>
-                {overlay.app.name} se abre aquí mismo, con el puntero y las teclas del mando. Pega el
-                enlace y arranca:
+                {overlay.app.name} se reproduce aquí mismo, con el puntero y las teclas del mando.
+                Pega arriba el enlace de lo que quieras ver y pulsa Abrir: puedes cambiarlo cuando
+                quieras, sin volver a Ajustes.
               </p>
-              <div className="row">
-                <input
-                  aria-label={`Enlace de ${overlay.app.name}`}
-                  placeholder={
-                    overlay.app.id === 'twitch'
-                      ? 'tu canal'
-                      : overlay.app.id === 'spotify'
-                        ? 'playlist, álbum o canción'
-                        : 'vídeo o playlist'
-                  }
-                  defaultValue={embeds[overlay.app.id] ?? ''}
-                  onChange={(event) => saveEmbed(overlay.app.id, event.target.value)}
-                />
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => {
-                    setOverlay(null)
-                    setView('settings')
-                  }}
-                >
-                  Ajustes
-                </button>
-              </div>
+              <p className="small muted">
+                Su web completa no se deja incrustar, así que aquí se navega cambiando de vídeo,
+                playlist o canal. Para la app entera, usa «Abrir en pestaña».
+              </p>
             </div>
           ) : (
             <div className="notice">
