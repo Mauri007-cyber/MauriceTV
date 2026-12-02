@@ -101,13 +101,23 @@ export default function App() {
     ...APPS.filter((app) => !pins.includes(app.id)),
   ]
 
+  // Apps that block iframes go straight to the browser: no middle screen.
+  // If the tab is blocked (a click that did not come from the panel itself,
+  // like the phone's pointer), the overlay stays as the fallback.
   const openApp = useCallback((app: AppDef) => {
-    setOverlay({ kind: 'app', app })
     setRecents((value) => {
       const next = [app.id, ...value.filter((id) => id !== app.id)].slice(0, 4)
       writeIds(RECENT_KEY, next)
       return next
     })
+    if (!app.embeddable) {
+      const win = window.open(app.url, '_blank')
+      if (win) {
+        win.opener = null
+        return
+      }
+    }
+    setOverlay({ kind: 'app', app })
   }, [])
 
   const notify = useCallback((text: string) => {
@@ -680,8 +690,8 @@ export default function App() {
           ) : (
             <div className="notice">
               <p>
-                {overlay.app.name} bloquea su web dentro de otra página (X-Frame-Options), así que no
-                puede mostrarse aquí. Se abre en una pestaña y vuelves con Atrás.
+                El navegador ha bloqueado la pestaña de {overlay.app.name}. Pulsa el botón y se abre:
+                su web no se puede incrustar aquí.
               </p>
               <button
                 type="button"
