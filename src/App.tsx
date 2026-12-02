@@ -103,7 +103,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIntro(false), 2000)
+    const timer = window.setTimeout(() => setIntro(false), 3300)
     return () => window.clearTimeout(timer)
   }, [])
 

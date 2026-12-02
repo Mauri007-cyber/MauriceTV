@@ -216,27 +216,27 @@ code {
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
-  padding: 22px;
-  min-height: 196px;
+  padding: 24px;
+  min-height: 228px;
   border-radius: 20px;
   border: 1px solid var(--line);
   background: linear-gradient(150deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
   text-align: left;
-  animation: card-in 560ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-  animation-delay: calc(640ms + var(--i, 0) * 65ms);
+  animation: card-in 620ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(1500ms + var(--i, 0) * 90ms);
   transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
 
 .card img {
-  width: 58px;
-  height: 58px;
+  width: clamp(60px, 5.8vw, 92px);
+  height: clamp(60px, 5.8vw, 92px);
   margin-bottom: auto;
   object-fit: contain;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.55));
 }
 
 .card-name {
-  font-size: 19px;
+  font-size: 21px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -616,27 +616,27 @@ select:focus {
     radial-gradient(55% 45% at 50% 45%, rgba(94, 231, 255, 0.14), transparent 70%),
     var(--bg);
   pointer-events: none;
-  animation: intro-hide 1.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: intro-hide 2.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 /* Si la tele no anima, el temporizador de React retira el intro igual. */
 
 .intro-word {
-  font-size: clamp(42px, 7vw, 104px);
+  font-size: clamp(60px, 9.4vw, 152px);
   font-weight: 700;
   letter-spacing: -0.04em;
   background: linear-gradient(100deg, #fff, var(--cyan) 55%, var(--magenta));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: intro-word 1.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: intro-word 1.75s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .intro-line {
   width: min(44vw, 520px);
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--cyan), transparent);
-  animation: intro-line 900ms ease 120ms both;
+  animation: intro-line 1.3s ease 560ms both;
 }
 
 @keyframes intro-word {
@@ -665,7 +665,7 @@ select:focus {
 
 @keyframes intro-hide {
   0%,
-  68% {
+  76% {
     opacity: 1;
   }
   100% {

@@ -26,12 +26,24 @@ const PANEL_PREFIX = 'salon-panel-'
 const ROOM_KEY = 'salon.room'
 const REMOTE_KEY = 'salon.remote'
 const WATCH_MS = 3000
+const SILENCE_MS = 12000
 
+// STUN plus a public TURN fallback: a phone on mobile data behind a strict NAT
+// can still reach the TV.
 const NETWORK = {
   config: {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:global.stun.twilio.com:3478' },
+      {
+        urls: [
+          'turn:openrelay.metered.ca:80',
+          'turn:openrelay.metered.ca:443',
+          'turn:openrelay.metered.ca:443?transport=tcp',
+        ],
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
     ],
   },
 }
@@ -70,17 +82,29 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   let sweep: number | null = null
   let closed = false
   let playing = false
-  const conns = new Set<DataConnection>()
+  const conns = new Map<DataConnection, number>()
+
+  // Also the heartbeat: every remote learns the real state even if a message was
+  // lost, and the panel hears from the remote.
+  const push = () => {
+    for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'state', on: playing })
+  }
 
   const attach = (conn: DataConnection) => {
     conn.on('open', () => {
-      conns.add(conn)
+      conns.set(conn, Date.now())
       handlers.onRemotes?.(conns.size)
       // The remote that just linked starts with the real state.
       conn.send({ t: 'state', on: playing })
     })
     conn.on('data', (raw) => {
+      if (!conns.has(conn)) return
+      conns.set(conn, Date.now())
       const message = raw as { t?: string; c?: Command }
+      if (message.t === 'ping') {
+        conn.send({ t: 'state', on: playing })
+        return
+      }
       if (message.t === 'cmd' && message.c) handlers.onCommand?.(message.c)
     })
     const gone = () => {
@@ -107,8 +131,8 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
     })
   }
 
-  // Same reason as the remote: the id can be busy or the socket can drop with
-  // no further events, so this keeps the panel registered by itself.
+  // The id can be busy or the socket can drop with no further event, and a dead
+  // remote must stop counting as online, so this keeps the panel healthy.
   sweep = window.setInterval(() => {
     if (closed) return
     if (!peer || peer.destroyed) {
@@ -116,17 +140,31 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
       return
     }
     if (peer.disconnected) peer.reconnect()
+    const now = Date.now()
+    let lost = false
+    for (const [conn, at] of conns) {
+      if (conn.open && now - at <= SILENCE_MS) continue
+      conns.delete(conn)
+      lost = true
+      try {
+        conn.close()
+      } catch {
+        /* ya cerrada */
+      }
+    }
+    if (lost) handlers.onRemotes?.(conns.size)
+    push()
   }, WATCH_MS)
 
   open()
 
   return {
     send: (command) => {
-      for (const conn of conns) if (conn.open) conn.send({ t: 'cmd', c: command })
+      for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'cmd', c: command })
     },
     state: (on) => {
       playing = on
-      for (const conn of conns) if (conn.open) conn.send({ t: 'state', on })
+      push()
     },
     close: () => {
       closed = true

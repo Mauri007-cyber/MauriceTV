@@ -1,4 +1,4 @@
-# Salón · panel
+# MauriceTV · panel
 
 Interfaz de tele (10-foot) que se controla desde el móvil con [salon-mando](https://github.com/Mauri007-cyber/salon-mando) a través de **PeerJS**, que va sobre WebRTC. No necesita servidor propio ni cuentas: es una app estática de Vite desplegable en Vercel.
 
