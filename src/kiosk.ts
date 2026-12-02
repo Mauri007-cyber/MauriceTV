@@ -9,6 +9,8 @@ export type Kiosk = {
   click: () => void
   key: (value: string) => void
   scroll: (dy: number) => void
+  text: (value: string) => void
+  erase: () => void
 }
 
 type KioskOptions = {
@@ -68,5 +70,8 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
     click: () => send({ t: 'click' }),
     key: (value) => send({ t: 'key', v: value }),
     scroll: (dy) => send({ t: 'scroll', dy }),
+    text: (value) => send({ t: 'text', v: value }),
+    // Borrar una letra, no «atrás»: la web del kiosco es la que tiene el foco.
+    erase: () => send({ t: 'key', v: 'Backspace' }),
   }
 }
