@@ -20,6 +20,8 @@ type View = 'home' | 'vault' | 'settings'
 type Overlay = { kind: 'app'; app: AppDef } | { kind: 'vault' } | null
 
 const EMBED_KEY = 'salon.embed'
+const PINS_KEY = 'salon.pins'
+const RECENT_KEY = 'salon.recents'
 
 function readEmbeds(): Record<string, string> {
   try {
@@ -28,6 +30,21 @@ function readEmbeds(): Record<string, string> {
   } catch {
     return {}
   }
+}
+
+// Inicio propio: las apps fijadas van primero y las ultimas abiertas quedan a mano.
+function readIds(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key)
+    const ids = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeIds(key: string, ids: string[]): void {
+  localStorage.setItem(key, JSON.stringify(ids))
 }
 
 function clockNow(): string {
@@ -58,6 +75,8 @@ export default function App() {
   const [now, setNow] = useState(clockNow)
   const [qr, setQr] = useState<string | null>(null)
   const [embeds, setEmbeds] = useState<Record<string, string>>(readEmbeds)
+  const [pins, setPins] = useState<string[]>(() => readIds(PINS_KEY))
+  const [recents, setRecents] = useState<string[]>(() => readIds(RECENT_KEY))
   const [cursorOn, setCursorOn] = useState(false)
   const [unlocked, setUnlocked] = useState<VaultEntry[] | null>(null)
   const [passphrase, setPassphrase] = useState('')
@@ -77,10 +96,37 @@ export default function App() {
   const playerRef = useRef<PlayerHandle | null>(null)
   const playerBox = useRef<HTMLDivElement | null>(null)
 
+  const home = [
+    ...pins.map((id) => appById(id)).filter((app): app is AppDef => app !== null),
+    ...APPS.filter((app) => !pins.includes(app.id)),
+  ]
+
+  const openApp = useCallback((app: AppDef) => {
+    setOverlay({ kind: 'app', app })
+    setRecents((value) => {
+      const next = [app.id, ...value.filter((id) => id !== app.id)].slice(0, 4)
+      writeIds(RECENT_KEY, next)
+      return next
+    })
+  }, [])
+
   const notify = useCallback((text: string) => {
     setToast(text)
     window.setTimeout(() => setToast(null), 2200)
   }, [])
+
+  const togglePin = useCallback(
+    (id: string) => {
+      const pinned = pins.includes(id)
+      setPins((value) => {
+        const next = pinned ? value.filter((entry) => entry !== id) : [...value, id]
+        writeIds(PINS_KEY, next)
+        return next
+      })
+      notify(pinned ? 'Fuera de inicio' : 'Fijada en inicio')
+    },
+    [notify, pins],
+  )
 
   // Keeps the remote's Play/Pausa in sync with what is really playing.
   const announce = useCallback((state: MediaState) => {
@@ -92,8 +138,9 @@ export default function App() {
   const showLight = useCallback((x: number, y: number) => {
     const halo = haloRef.current
     if (!halo) return
-    halo.style.setProperty('--mx', `${x}px`)
-    halo.style.setProperty('--my', `${y}px`)
+    // A small fixed glow moved by transform: the GPU composites it, so an old TV
+    // never repaints the whole screen (and the light stays under the text).
+    halo.style.transform = `translate3d(${x - 240}px, ${y - 240}px, 0)`
     halo.classList.add('is-on')
     if (lightTimer.current) window.clearTimeout(lightTimer.current)
     lightTimer.current = window.setTimeout(() => {
@@ -159,7 +206,7 @@ export default function App() {
     (command: Command) => {
       if (command.k === 'app') {
         const app = appById(command.id)
-        if (app) setOverlay({ kind: 'app', app })
+        if (app) openApp(app)
         return
       }
       if (command.k === 'media') {
@@ -173,13 +220,13 @@ export default function App() {
         }
         if (command.v === 'Enter') {
           if (overlay) return
-          if (view === 'home') setOverlay({ kind: 'app', app: APPS[focus] })
+          if (view === 'home' && home[focus]) openApp(home[focus])
           return
         }
         if (!overlay && view === 'home') {
           const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[command.v]
           if (typeof step === 'number') {
-            setFocus((value) => Math.min(APPS.length - 1, Math.max(0, value + step)))
+            setFocus((value) => Math.min(home.length - 1, Math.max(0, value + step)))
           }
         }
         return
@@ -203,7 +250,7 @@ export default function App() {
         }, 2600)
         const target = document.elementFromPoint(point.current.x, point.current.y)?.closest<HTMLElement>('[data-app]')
         if (target) {
-          const index = APPS.findIndex((app) => app.id === target.dataset.app)
+          const index = home.findIndex((app) => app.id === target.dataset.app)
           if (index >= 0 && index !== focusRef.current) setFocus(index)
         }
         return
@@ -213,13 +260,13 @@ export default function App() {
         const appNode = node?.closest<HTMLElement>('[data-app]')
         if (appNode) {
           const app = appById(appNode.dataset.app ?? '')
-          if (app) setOverlay({ kind: 'app', app })
+          if (app) openApp(app)
           return
         }
         node?.closest<HTMLElement>('button')?.click()
       }
     },
-    [focus, mediaAction, overlay, view],
+    [focus, home, mediaAction, openApp, overlay, view],
   )
 
   const handleRef = useRef(handle)
@@ -286,16 +333,16 @@ export default function App() {
       const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[event.key]
       if (typeof step === 'number') {
         event.preventDefault()
-        setFocus((value) => Math.min(APPS.length - 1, Math.max(0, value + step)))
+        setFocus((value) => Math.min(home.length - 1, Math.max(0, value + step)))
       }
       if (event.key === 'Enter') {
         event.preventDefault()
-        setOverlay({ kind: 'app', app: APPS[focus] })
+        if (home[focus]) openApp(home[focus])
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [overlay, view, focus])
+  }, [focus, home, openApp, overlay, view])
 
   const saveEmbed = (id: string, value: string) => {
     const next = { ...embeds, [id]: value }
@@ -347,7 +394,6 @@ export default function App() {
   return (
     <div className="shell">
       <aside className="rail">
-        <img className="rail-mark" src="/mauricetv.svg" alt="MauriceTV" width={38} height={38} />
         {(
           [
             ['home', 'Apps'],
@@ -372,7 +418,6 @@ export default function App() {
       <main className="stage">
         <header className="top">
           <div className="brandline">
-            <img className="brand-logo" src="/mauricetv.svg" alt="" aria-hidden="true" />
             <div>
               <div className="brand-row">
                 <span className="wordmark">MauriceTV</span>
@@ -389,20 +434,40 @@ export default function App() {
 
         {view === 'home' && (
           <>
+            {recents.length > 0 && (
+              <div className="recents">
+                <p className="eyebrow">Últimas</p>
+                {recents
+                  .map((id) => appById(id))
+                  .filter((app): app is AppDef => app !== null)
+                  .map((app) => (
+                    <button
+                      key={app.id}
+                      type="button"
+                      className="recent"
+                      onClick={() => openApp(app)}
+                    >
+                      <img src={app.logo} alt="" />
+                      {app.name}
+                    </button>
+                  ))}
+              </div>
+            )}
             <div className="grid">
-              {APPS.map((app, index) => (
+              {home.map((app, index) => (
                 <button
                   key={app.id}
                   type="button"
                   data-app={app.id}
-                  className={`card${focus === index ? ' is-focus' : ''}`}
+                  className={`card${focus === index ? ' is-focus' : ''}${pins.includes(app.id) ? ' is-pin' : ''}`}
                   style={{ ['--brand' as string]: app.color, ['--i' as string]: index }}
                   onMouseEnter={() => setFocus(index)}
-                  onClick={() => setOverlay({ kind: 'app', app })}
+                  onClick={() => openApp(app)}
                 >
+                  {pins.includes(app.id) && <span className="pin">★</span>}
                   <img src={app.logo} alt="" />
                   <span className="card-name">{app.name}</span>
-                  <span className="card-hint">{app.embeddable ? 'Reproductor propio' : app.hint}</span>
+                  {app.embeddable && <span className="card-hint">Reproductor propio</span>}
                 </button>
               ))}
             </div>
@@ -546,7 +611,6 @@ export default function App() {
           <div>
             <p className="eyebrow">Mando · sin instalar</p>
             <strong>Escanea y manda</strong>
-            <p className="muted small">Cámara del iPhone. Al enlazarse, este código desaparece.</p>
             <code>{remoteBase.replace(/^https?:\/\//, '')}</code>
           </div>
         </aside>
@@ -566,9 +630,14 @@ export default function App() {
               <p className="eyebrow">App</p>
               <h2>{overlay.app.name}</h2>
             </div>
-            <button type="button" className="primary" onClick={() => setOverlay(null)}>
-              Volver al panel
-            </button>
+            <div className="overlay-actions">
+              <button type="button" className="ghost" onClick={() => togglePin(overlay.app.id)}>
+                {pins.includes(overlay.app.id) ? '★ Quitar de inicio' : '★ Fijar en inicio'}
+              </button>
+              <button type="button" className="primary" onClick={() => setOverlay(null)}>
+                Volver al panel
+              </button>
+            </div>
           </header>
           {overlay.app.embeddable && mediaTarget(overlay.app, embeds[overlay.app.id] ?? '') ? (
             <div className="player">
@@ -612,8 +681,7 @@ export default function App() {
             <div className="notice">
               <p>
                 {overlay.app.name} bloquea su web dentro de otra página (X-Frame-Options), así que no
-                puede mostrarse aquí. Se abre en una pestaña: el panel sigue detrás y vuelves con el
-                botón.
+                puede mostrarse aquí. Se abre en una pestaña y vuelves con Atrás.
               </p>
               <button
                 type="button"
@@ -638,7 +706,6 @@ export default function App() {
 
       {intro && (
         <div className="intro" aria-hidden="true">
-          <img className="intro-logo" src="/mauricetv.svg" alt="" />
           <strong className="intro-word">MauriceTV</strong>
           <span className="intro-line" />
         </div>
