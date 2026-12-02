@@ -52,6 +52,8 @@ export default function App() {
   const [focus, setFocus] = useState(0)
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [toast, setToast] = useState<string | null>(null)
+  // Se retira con un temporizador: si la tele no anima, el panel no queda tapado.
+  const [intro, setIntro] = useState(true)
   const [now, setNow] = useState(clockNow)
   const [qr, setQr] = useState<string | null>(null)
   const [embeds, setEmbeds] = useState<Record<string, string>>(readEmbeds)
@@ -98,6 +100,11 @@ export default function App() {
   useEffect(() => {
     const timer = window.setInterval(() => setNow(clockNow()), 15000)
     return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIntro(false), 2000)
+    return () => window.clearTimeout(timer)
   }, [])
 
   useEffect(() => {
@@ -290,7 +297,7 @@ export default function App() {
   return (
     <div className="shell">
       <aside className="rail">
-        <span className="rail-mark">S</span>
+        <span className="rail-mark">M</span>
         {(
           [
             ['home', 'Apps'],
@@ -315,7 +322,7 @@ export default function App() {
       <main className="stage">
         <header className="top">
           <div>
-            <p className="eyebrow">Salón · {now}</p>
+            <p className="eyebrow">MauriceTV · {now}</p>
             <h1>Tu tele, en cualquier pantalla</h1>
           </div>
           <div className={`pill${live ? ' is-on' : ''}`}>
@@ -337,7 +344,7 @@ export default function App() {
                   type="button"
                   data-app={app.id}
                   className={`card${focus === index ? ' is-focus' : ''}`}
-                  style={{ ['--brand' as string]: app.color }}
+                  style={{ ['--brand' as string]: app.color, ['--i' as string]: index }}
                   onMouseEnter={() => setFocus(index)}
                   onClick={() => setOverlay({ kind: 'app', app })}
                 >
@@ -585,6 +592,13 @@ export default function App() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {intro && (
+        <div className="intro" aria-hidden="true">
+          <strong className="intro-word">MauriceTV</strong>
+          <span className="intro-line" />
         </div>
       )}
 

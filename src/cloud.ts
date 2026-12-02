@@ -25,7 +25,7 @@ export type RoomHandlers = {
 const PANEL_PREFIX = 'salon-panel-'
 const ROOM_KEY = 'salon.room'
 const REMOTE_KEY = 'salon.remote'
-const RETRY_MS = 2500
+const WATCH_MS = 3000
 
 const NETWORK = {
   config: {
@@ -67,49 +67,56 @@ export function remoteUrl(room: string, base: string): string {
 
 export function startRoom(_role: 'panel' | 'mando', room: string, handlers: RoomHandlers): Room {
   let peer: Peer | null = null
-  let retry: number | null = null
+  let sweep: number | null = null
   let closed = false
   let playing = false
   const conns = new Set<DataConnection>()
 
+  const attach = (conn: DataConnection) => {
+    conn.on('open', () => {
+      conns.add(conn)
+      handlers.onRemotes?.(conns.size)
+      // The remote that just linked starts with the real state.
+      conn.send({ t: 'state', on: playing })
+    })
+    conn.on('data', (raw) => {
+      const message = raw as { t?: string; c?: Command }
+      if (message.t === 'cmd' && message.c) handlers.onCommand?.(message.c)
+    })
+    const gone = () => {
+      if (conns.delete(conn)) handlers.onRemotes?.(conns.size)
+    }
+    conn.on('close', gone)
+    conn.on('error', gone)
+  }
+
   const open = () => {
-    if (closed) return
-    peer = new Peer(panelId(room), { debug: 0, ...NETWORK })
-
-    peer.on('open', () => handlers.onLive?.(true))
-
-    // After a reload the old socket can still hold the id for a moment.
-    peer.on('error', (err) => {
-      if (closed || (err as { type?: string }).type !== 'unavailable-id') return
-      peer?.destroy()
+    if (closed || (peer && !peer.destroyed)) return
+    const next = new Peer(panelId(room), { debug: 0, ...NETWORK })
+    peer = next
+    next.on('open', () => handlers.onLive?.(true))
+    next.on('disconnected', () => next.reconnect())
+    next.on('connection', attach)
+    next.on('error', (err) => {
+      // After a reload the old socket can still hold the id for a moment.
+      if ((err as { type?: string }).type !== 'unavailable-id') return
+      if (peer !== next) return
       peer = null
-      if (retry !== null) window.clearTimeout(retry)
-      retry = window.setTimeout(open, RETRY_MS)
-    })
-
-    peer.on('disconnected', () => {
       handlers.onLive?.(false)
-      peer?.reconnect()
-    })
-
-    peer.on('connection', (conn) => {
-      conn.on('open', () => {
-        conns.add(conn)
-        handlers.onRemotes?.(conns.size)
-        // The remote that just linked starts with the real state.
-        conn.send({ t: 'state', on: playing })
-      })
-      conn.on('data', (raw) => {
-        const message = raw as { t?: string; c?: Command }
-        if (message.t === 'cmd' && message.c) handlers.onCommand?.(message.c)
-      })
-      const gone = () => {
-        if (conns.delete(conn)) handlers.onRemotes?.(conns.size)
-      }
-      conn.on('close', gone)
-      conn.on('error', gone)
+      next.destroy()
     })
   }
+
+  // Same reason as the remote: the id can be busy or the socket can drop with
+  // no further events, so this keeps the panel registered by itself.
+  sweep = window.setInterval(() => {
+    if (closed) return
+    if (!peer || peer.destroyed) {
+      open()
+      return
+    }
+    if (peer.disconnected) peer.reconnect()
+  }, WATCH_MS)
 
   open()
 
@@ -123,7 +130,7 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
     },
     close: () => {
       closed = true
-      if (retry !== null) window.clearTimeout(retry)
+      if (sweep !== null) window.clearInterval(sweep)
       handlers.onLive?.(false)
       conns.clear()
       peer?.destroy()

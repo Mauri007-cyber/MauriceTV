@@ -104,8 +104,9 @@ code {
 .rail-mark {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
   margin: 0 auto 10px;
   border-radius: 11px;
   font-weight: 700;
@@ -206,7 +207,7 @@ code {
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px;
   padding-bottom: 24px;
 }
 
@@ -214,30 +215,34 @@ code {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 16px;
-  min-height: 128px;
-  border-radius: 16px;
+  gap: 10px;
+  padding: 22px;
+  min-height: 196px;
+  border-radius: 20px;
   border: 1px solid var(--line);
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
   text-align: left;
+  animation: card-in 560ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(640ms + var(--i, 0) * 65ms);
   transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
 
 .card img {
-  width: 30px;
-  height: 30px;
+  width: 58px;
+  height: 58px;
+  margin-bottom: auto;
   object-fit: contain;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
 }
 
 .card-name {
-  font-size: 14.5px;
+  font-size: 19px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .card-hint {
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.4;
   color: var(--faint);
 }
@@ -581,5 +586,110 @@ select:focus {
   }
   .pair {
     display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .card {
+    min-height: 150px;
+    padding: 16px;
+  }
+  .card img {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+/* Firma MauriceTV: wordmark de entrada y tarjetas escalonadas. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background:
+    radial-gradient(55% 45% at 50% 45%, rgba(94, 231, 255, 0.14), transparent 70%),
+    var(--bg);
+  pointer-events: none;
+  animation: intro-hide 1.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Si la tele no anima, el temporizador de React retira el intro igual. */
+
+.intro-word {
+  font-size: clamp(42px, 7vw, 104px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  background: linear-gradient(100deg, #fff, var(--cyan) 55%, var(--magenta));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: intro-word 1.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.intro-line {
+  width: min(44vw, 520px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  animation: intro-line 900ms ease 120ms both;
+}
+
+@keyframes intro-word {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+    letter-spacing: 0.04em;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    letter-spacing: -0.04em;
+  }
+}
+
+@keyframes intro-line {
+  from {
+    opacity: 0;
+    transform: scaleX(0.15);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes intro-hide {
+  0%,
+  68% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro {
+    animation: intro-hide 300ms forwards;
+  }
+  .intro-word,
+  .intro-line {
+    animation: none;
+  }
+  .card {
+    animation: none;
   }
 }
