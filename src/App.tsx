@@ -68,6 +68,8 @@ export default function App() {
   const [remotes, setRemotes] = useState(0)
   const [view, setView] = useState<View>('home')
   const [focus, setFocus] = useState(0)
+  // Con la cruceta se sube a la estrella de la tarjeta: asi se fija sin puntero.
+  const [pinFocus, setPinFocus] = useState<number | null>(null)
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [toast, setToast] = useState<string | null>(null)
   // Se retira con un temporizador: si la tele no anima, el panel no queda tapado.
@@ -83,12 +85,15 @@ export default function App() {
   const [vaultError, setVaultError] = useState<string | null>(null)
   const [draft, setDraft] = useState({ app: 'netflix', user: '', secret: '' })
   const [media, setMedia] = useState<MediaState>('idle')
+  // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
+  const [caps, setCaps] = useState({ seek: false, volume: false })
 
   const cursorRef = useRef<HTMLDivElement | null>(null)
   const point = useRef({ x: 0, y: 0 })
   const hideTimer = useRef<number | null>(null)
   const cursorOnRef = useRef(false)
   const focusRef = useRef(0)
+  const pinFocusRef = useRef<number | null>(null)
   const lightTimer = useRef<number | null>(null)
   const haloRef = useRef<HTMLDivElement | null>(null)
   const keyRef = useRef<CryptoKey | null>(null)
@@ -182,6 +187,116 @@ export default function App() {
     [announce, notify],
   )
 
+  // Las webs de YouTube, Twitch y Spotify no dejan que un clic de fuera entre en
+  // su iframe: el mando mueve el reproductor por su API oficial (saltos y volumen).
+  const seek = useCallback(
+    (delta: number) => {
+      const player = playerRef.current
+      if (!player?.seek) {
+        notify('Este reproductor no admite saltos')
+        return
+      }
+      // Solo se anuncia el salto si el reproductor ya lo aceptó.
+      if (!player.seek(delta)) {
+        notify('El reproductor aún carga')
+        return
+      }
+      notify(delta < 0 ? '−10 s' : '+10 s')
+    },
+    [notify],
+  )
+
+  const volume = useCallback(
+    (delta: number) => {
+      const player = playerRef.current
+      if (!player?.volume) {
+        notify('Este reproductor no tiene volumen propio')
+        return
+      }
+      if (!player.volume(delta)) {
+        notify('El reproductor aún carga')
+        return
+      }
+      notify(delta > 0 ? 'Volumen arriba' : 'Volumen abajo')
+    },
+    [notify],
+  )
+
+  // Con una app abierta, las flechas y el OK del mando son el reproductor.
+  const playerKey = useCallback(
+    (key: string): boolean => {
+      if (!playerRef.current) return false
+      if (key === 'Enter' || key === ' ') {
+        mediaAction(media === 'playing' ? 'pause' : 'play')
+        return true
+      }
+      if (key === 'ArrowLeft') {
+        seek(-10)
+        return true
+      }
+      if (key === 'ArrowRight') {
+        seek(10)
+        return true
+      }
+      if (key === 'ArrowUp') {
+        volume(10)
+        return true
+      }
+      if (key === 'ArrowDown') {
+        volume(-10)
+        return true
+      }
+      return false
+    },
+    [media, mediaAction, seek, volume],
+  )
+
+  const moveFocus = useCallback(
+    (key: string): boolean => {
+      const jump = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columnCount(), ArrowUp: -columnCount() }[key]
+      if (typeof jump !== 'number') return false
+      const pin = pinFocusRef.current
+      if (pin !== null) {
+        if (key === 'ArrowLeft' || key === 'ArrowRight') {
+          const next = Math.min(home.length - 1, Math.max(0, pin + (key === 'ArrowRight' ? 1 : -1)))
+          setPinFocus(next)
+          setFocus(next)
+          return true
+        }
+        // Arriba o abajo bajan a la tarjeta sin cambiar de sitio.
+        setPinFocus(null)
+        return true
+      }
+      // En la primera fila, arriba no tiene a donde ir: es la estrella.
+      if (key === 'ArrowUp' && focusRef.current < columnCount()) {
+        setPinFocus(focusRef.current)
+        return true
+      }
+      setFocus((value) => Math.min(home.length - 1, Math.max(0, value + jump)))
+      return true
+    },
+    [columnCount, home.length],
+  )
+
+  // Fijar con el OK: la tarjeta se mueve y el foco de la estrella la sigue.
+  const toggleFocusedPin = useCallback(
+    (index: number) => {
+      const app = home[index]
+      if (!app) return
+      const pinned = pins.includes(app.id)
+      togglePin(app.id)
+      const nextPins = pinned ? pins.filter((id) => id !== app.id) : [...pins, app.id]
+      const nextHome = [
+        ...nextPins.map((id) => appById(id)).filter((entry): entry is AppDef => entry !== null),
+        ...APPS.filter((entry) => !nextPins.includes(entry.id)),
+      ]
+      const at = nextHome.findIndex((entry) => entry.id === app.id)
+      setFocus(at >= 0 ? at : 0)
+      setPinFocus(at >= 0 ? at : null)
+    },
+    [home, pins, togglePin],
+  )
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(clockNow()), 15000)
     return () => window.clearInterval(timer)
@@ -190,6 +305,10 @@ export default function App() {
   useEffect(() => {
     focusRef.current = focus
   }, [focus])
+
+  useEffect(() => {
+    pinFocusRef.current = pinFocus
+  }, [pinFocus])
 
   // A mouse or a trackpad on the TV also lights the screen.
   useEffect(() => {
@@ -234,20 +353,22 @@ export default function App() {
       }
       if (command.k === 'key') {
         if (command.v === 'Backspace') {
+          setPinFocus(null)
           setOverlay(null)
           return
         }
+        // Con una app abierta, las flechas y el OK mueven su reproductor.
+        if (overlay?.kind === 'app' && playerKey(command.v)) return
         if (command.v === 'Enter') {
           if (overlay) return
+          if (view === 'home' && pinFocus !== null) {
+            toggleFocusedPin(pinFocus)
+            return
+          }
           if (view === 'home' && home[focus]) openApp(home[focus])
           return
         }
-        if (!overlay && view === 'home') {
-          const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columnCount(), ArrowUp: -columnCount() }[command.v]
-          if (typeof step === 'number') {
-            setFocus((value) => Math.min(home.length - 1, Math.max(0, value + step)))
-          }
-        }
+        if (!overlay && view === 'home') moveFocus(command.v)
         return
       }
       if (command.k === 'ptr') {
@@ -291,7 +412,7 @@ export default function App() {
         node?.closest<HTMLElement>('button')?.click()
       }
     },
-    [columnCount, focus, home, mediaAction, openApp, overlay, togglePin, view],
+    [focus, home, mediaAction, moveFocus, openApp, overlay, pinFocus, playerKey, toggleFocusedPin, view],
   )
 
   const handleRef = useRef(handle)
@@ -319,6 +440,7 @@ export default function App() {
   // from the remote does not restart playback.
   useEffect(() => {
     playerRef.current = null
+    setCaps({ seek: false, volume: false })
     if (!activeApp) {
       setMedia('idle')
       return
@@ -342,6 +464,7 @@ export default function App() {
         return
       }
       playerRef.current = handle
+      setCaps({ seek: Boolean(handle.seek), volume: Boolean(handle.volume) })
     })
     return () => {
       closed = true
@@ -352,22 +475,30 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOverlay(null)
+      if (event.key === 'Escape') {
+        setPinFocus(null)
+        setOverlay(null)
+        return
+      }
+      if (overlay?.kind === 'app' && playerKey(event.key)) {
+        event.preventDefault()
+        return
+      }
       if (overlay) return
       if (view !== 'home') return
-      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columnCount(), ArrowUp: -columnCount() }[event.key]
-      if (typeof step === 'number') {
+      if (moveFocus(event.key)) {
         event.preventDefault()
-        setFocus((value) => Math.min(home.length - 1, Math.max(0, value + step)))
+        return
       }
       if (event.key === 'Enter') {
         event.preventDefault()
-        if (home[focus]) openApp(home[focus])
+        if (pinFocus !== null) toggleFocusedPin(pinFocus)
+        else if (home[focus]) openApp(home[focus])
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [columnCount, focus, home, openApp, overlay, view])
+  }, [focus, home, moveFocus, openApp, overlay, pinFocus, playerKey, toggleFocusedPin, view])
 
   const saveEmbed = (id: string, value: string) => {
     const next = { ...embeds, [id]: value }
@@ -501,7 +632,7 @@ export default function App() {
                     <button
                       type="button"
                       data-pin={app.id}
-                      className={`pin-btn${pinned ? ' is-on' : ''}`}
+                      className={`pin-btn${pinned ? ' is-on' : ''}${pinFocus === index ? ' is-focus' : ''}`}
                       aria-pressed={pinned}
                       aria-label={pinned ? `Quitar ${app.name} de inicio` : `Fijar ${app.name} en inicio`}
                       title={pinned ? 'Quitar de inicio' : 'Fijar en inicio'}
@@ -516,6 +647,12 @@ export default function App() {
                 )
               })}
             </div>
+            {pinFocus !== null && home[pinFocus] && (
+              <p className="pin-hint">
+                ★ {pins.includes(home[pinFocus].id) ? 'OK la quita de inicio' : 'OK la fija en inicio'} · ← →
+                otra tarjeta · ↑ ↓ volver
+              </p>
+            )}
           </>
         )}
 
@@ -696,12 +833,34 @@ export default function App() {
             <div className="player">
               <div ref={playerBox} className="player-box" />
               <div className="player-bar">
-                <button type="button" className="ghost" onClick={() => mediaAction('play')}>
-                  Play
+                {caps.seek && (
+                  <button type="button" className="ghost" onClick={() => seek(-10)} aria-label="Retroceder 10 segundos">
+                    ⏪ 10 s
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => mediaAction(media === 'playing' ? 'pause' : 'play')}
+                >
+                  {media === 'playing' ? 'Pausa' : 'Play'}
                 </button>
-                <button type="button" className="ghost" onClick={() => mediaAction('pause')}>
-                  Pausa
-                </button>
+                {caps.seek && (
+                  <button type="button" className="ghost" onClick={() => seek(10)} aria-label="Avanzar 10 segundos">
+                    10 s ⏩
+                  </button>
+                )}
+                {caps.volume && (
+                  <button type="button" className="ghost" onClick={() => volume(-10)} aria-label="Bajar volumen">
+                    Vol −
+                  </button>
+                )}
+                {caps.volume && (
+                  <button type="button" className="ghost" onClick={() => volume(10)} aria-label="Subir volumen">
+                    Vol +
+                  </button>
+                )}
+                <span className="player-hint">← → 10 s · ↑ ↓ volumen · OK play</span>
                 <span className={`player-state${media === 'playing' ? ' is-on' : ''}`}>
                   {MEDIA_LABEL[media]}
                 </span>
@@ -718,17 +877,34 @@ export default function App() {
             </div>
           ) : overlay.app.embeddable ? (
             <div className="notice">
-              <p>Falta configurar {overlay.app.name}: pega un vídeo, canal o playlist en Ajustes y se abre aquí.</p>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => {
-                  setOverlay(null)
-                  setView('settings')
-                }}
-              >
-                Ir a Ajustes
-              </button>
+              <p>
+                {overlay.app.name} se abre aquí mismo, con el puntero y las teclas del mando. Pega el
+                enlace y arranca:
+              </p>
+              <div className="row">
+                <input
+                  aria-label={`Enlace de ${overlay.app.name}`}
+                  placeholder={
+                    overlay.app.id === 'twitch'
+                      ? 'tu canal'
+                      : overlay.app.id === 'spotify'
+                        ? 'playlist, álbum o canción'
+                        : 'vídeo o playlist'
+                  }
+                  defaultValue={embeds[overlay.app.id] ?? ''}
+                  onChange={(event) => saveEmbed(overlay.app.id, event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => {
+                    setOverlay(null)
+                    setView('settings')
+                  }}
+                >
+                  Ajustes
+                </button>
+              </div>
             </div>
           ) : (
             <div className="notice">
