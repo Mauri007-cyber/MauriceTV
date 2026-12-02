@@ -37,6 +37,9 @@ PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
 UninstallDisplayIcon={app}\node.exe
+; El servidor puede estar corriendo: se pide cerrarlo antes de pisar node.exe.
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -45,7 +48,7 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: checkedonce
 
 [Files]
-Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "tv.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; tv.txt es configuracion del usuario: no se pisa al actualizar.
 Source: "{#StageDir}\tv.txt"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
