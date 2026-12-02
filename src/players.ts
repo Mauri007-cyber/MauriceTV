@@ -5,6 +5,8 @@ export type MediaState = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
 export type PlayerHandle = {
   play: () => void
   pause: () => void
+  seek?: (delta: number) => boolean
+  volume?: (delta: number) => boolean
   destroy: () => void
 }
 
@@ -25,6 +27,10 @@ type YouTubeNamespace = {
   ) => {
     playVideo: () => void
     pauseVideo: () => void
+    seekTo: (seconds: number, allowSeekAhead: boolean) => void
+    getCurrentTime: () => number
+    getVolume: () => number
+    setVolume: (volume: number) => void
     destroy: () => void
   }
 }
@@ -32,6 +38,10 @@ type YouTubeNamespace = {
 type TwitchPlayer = {
   play: () => void
   pause: () => void
+  getCurrentTime?: () => number
+  seek?: (seconds: number) => void
+  getVolume?: () => number
+  setVolume?: (volume: number) => void
   addEventListener: (event: string, handler: () => void) => void
 }
 
@@ -51,8 +61,14 @@ type SpotifyController = {
   play: () => void
   pause: () => void
   resume: () => void
+  // El embed solo ofrece play/pausa, saltar a un segundo y reiniciar: ni volumen
+  // ni posicion consultable, por eso la posicion se sigue con playback_update.
+  seek?: (seconds: number) => void
   destroy: () => void
-  addListener: (event: string, handler: (event?: { data?: { isPaused?: boolean } }) => void) => void
+  addListener: (
+    event: string,
+    handler: (event?: { data?: { isPaused?: boolean; position?: number } }) => void,
+  ) => void
 }
 
 type SpotifyApi = {
@@ -178,6 +194,26 @@ async function youtubePlayer(
     return {
       play,
       pause,
+      seek: (delta) => {
+        if (!state.ready) return false
+        try {
+          player.seekTo(Math.max(0, player.getCurrentTime() + delta), true)
+          return true
+        } catch {
+          /* el player aún no admite saltos */
+          return false
+        }
+      },
+      volume: (delta) => {
+        if (!state.ready) return false
+        try {
+          player.setVolume(Math.min(100, Math.max(0, player.getVolume() + delta)))
+          return true
+        } catch {
+          /* el player aún no tiene volumen */
+          return false
+        }
+      },
       destroy: () => {
         if (state.gone) return
         state.gone = true
@@ -229,6 +265,26 @@ async function twitchPlayer(
     return {
       play,
       pause,
+      seek: (delta) => {
+        try {
+          const now = player.getCurrentTime?.() ?? 0
+          player.seek?.(Math.max(0, now + delta))
+          return true
+        } catch {
+          /* el player aún no admite saltos */
+          return false
+        }
+      },
+      volume: (delta) => {
+        try {
+          const level = player.getVolume?.() ?? 1
+          player.setVolume?.(Math.min(1, Math.max(0, level + delta / 100)))
+          return true
+        } catch {
+          /* el player aún no tiene volumen */
+          return false
+        }
+      },
       destroy: () => {
         if (state.gone) return
         state.gone = true
@@ -255,6 +311,7 @@ async function spotifyPlayer(
     const api = await spotifyApiReady()
     if (!frame.isConnected) return null
 
+    const position = { value: 0 }
     const holder: { controller: SpotifyController | null } = { controller: null }
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new Error('timeout')), 9000)
@@ -273,6 +330,8 @@ async function spotifyPlayer(
           controller.addListener('playback_update', (event) => {
             const paused = event?.data?.isPaused
             if (typeof paused === 'boolean') notify(paused ? 'paused' : 'playing')
+            const ms = event?.data?.position
+            if (typeof ms === 'number') position.value = ms / 1000
           })
           resolve()
         },
@@ -289,6 +348,15 @@ async function spotifyPlayer(
     return {
       play: () => player.resume(),
       pause: () => player.pause(),
+      seek: (delta) => {
+        if (!player.seek) return false
+        try {
+          player.seek(Math.max(0, Math.round(position.value + delta)))
+          return true
+        } catch {
+          return false
+        }
+      },
       destroy: () => {
         if (state.gone) return
         state.gone = true
