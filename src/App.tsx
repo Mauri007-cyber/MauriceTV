@@ -95,11 +95,20 @@ export default function App() {
   const roomRef = useRef<Room | null>(null)
   const playerRef = useRef<PlayerHandle | null>(null)
   const playerBox = useRef<HTMLDivElement | null>(null)
+  const gridRef = useRef<HTMLDivElement | null>(null)
 
   const home = [
     ...pins.map((id) => appById(id)).filter((app): app is AppDef => app !== null),
     ...APPS.filter((app) => !pins.includes(app.id)),
   ]
+
+  // The grid changes columns with the window (4, 3 or 2): arrows must follow it.
+  const columnCount = useCallback(() => {
+    const grid = gridRef.current
+    if (!grid) return 4
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
+    return columns || 4
+  }, [])
 
   // Apps that block iframes go straight to the browser: no middle screen.
   // If the tab is blocked (a click that did not come from the panel itself,
@@ -234,7 +243,7 @@ export default function App() {
           return
         }
         if (!overlay && view === 'home') {
-          const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[command.v]
+          const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columnCount(), ArrowUp: -columnCount() }[command.v]
           if (typeof step === 'number') {
             setFocus((value) => Math.min(home.length - 1, Math.max(0, value + step)))
           }
@@ -267,6 +276,12 @@ export default function App() {
       }
       if (command.k === 'click') {
         const node = document.elementFromPoint(point.current.x, point.current.y) as HTMLElement | null
+        // The star sits above the card: it must pin, not open the app.
+        const pinNode = node?.closest<HTMLElement>('[data-pin]')
+        if (pinNode) {
+          togglePin(pinNode.dataset.pin ?? '')
+          return
+        }
         const appNode = node?.closest<HTMLElement>('[data-app]')
         if (appNode) {
           const app = appById(appNode.dataset.app ?? '')
@@ -276,7 +291,7 @@ export default function App() {
         node?.closest<HTMLElement>('button')?.click()
       }
     },
-    [focus, home, mediaAction, openApp, overlay, view],
+    [columnCount, focus, home, mediaAction, openApp, overlay, togglePin, view],
   )
 
   const handleRef = useRef(handle)
@@ -340,7 +355,7 @@ export default function App() {
       if (event.key === 'Escape') setOverlay(null)
       if (overlay) return
       if (view !== 'home') return
-      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[event.key]
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columnCount(), ArrowUp: -columnCount() }[event.key]
       if (typeof step === 'number') {
         event.preventDefault()
         setFocus((value) => Math.min(home.length - 1, Math.max(0, value + step)))
@@ -352,7 +367,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [focus, home, openApp, overlay, view])
+  }, [columnCount, focus, home, openApp, overlay, view])
 
   const saveEmbed = (id: string, value: string) => {
     const next = { ...embeds, [id]: value }
@@ -463,23 +478,43 @@ export default function App() {
                   ))}
               </div>
             )}
-            <div className="grid">
-              {home.map((app, index) => (
-                <button
-                  key={app.id}
-                  type="button"
-                  data-app={app.id}
-                  className={`card${focus === index ? ' is-focus' : ''}${pins.includes(app.id) ? ' is-pin' : ''}`}
-                  style={{ ['--brand' as string]: app.color, ['--i' as string]: index }}
-                  onMouseEnter={() => setFocus(index)}
-                  onClick={() => openApp(app)}
-                >
-                  {pins.includes(app.id) && <span className="pin">★</span>}
-                  <img src={app.logo} alt="" />
-                  <span className="card-name">{app.name}</span>
-                  {app.embeddable && <span className="card-hint">Reproductor propio</span>}
-                </button>
-              ))}
+            <div className="grid" ref={gridRef}>
+              {home.map((app, index) => {
+                const pinned = pins.includes(app.id)
+                return (
+                  <div
+                    key={app.id}
+                    className="card-wrap"
+                    style={{ ['--brand' as string]: app.color, ['--i' as string]: index }}
+                  >
+                    <button
+                      type="button"
+                      data-app={app.id}
+                      className={`card${focus === index ? ' is-focus' : ''}${pinned ? ' is-pin' : ''}`}
+                      onMouseEnter={() => setFocus(index)}
+                      onClick={() => openApp(app)}
+                    >
+                      <img src={app.logo} alt="" />
+                      <span className="card-name">{app.name}</span>
+                      {app.embeddable && <span className="card-hint">Reproductor propio</span>}
+                    </button>
+                    <button
+                      type="button"
+                      data-pin={app.id}
+                      className={`pin-btn${pinned ? ' is-on' : ''}`}
+                      aria-pressed={pinned}
+                      aria-label={pinned ? `Quitar ${app.name} de inicio` : `Fijar ${app.name} en inicio`}
+                      title={pinned ? 'Quitar de inicio' : 'Fijar en inicio'}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        togglePin(app.id)
+                      }}
+                    >
+                      ★
+                    </button>
+                  </div>
+                )
+              })}
             </div>
           </>
         )}
@@ -593,6 +628,14 @@ export default function App() {
             <p className="muted small">
               Build <code>{__COMMIT__}</code> · <code>{diag}</code>
             </p>
+            {qr && (
+              <div className="row">
+                <img className="qr-mini" src={qr} alt="Código QR para abrir el mando" width={132} height={132} />
+                <a className="ghost" href={remoteUrl(room, remoteBase)} target="_blank" rel="noreferrer">
+                  Abrir el mando
+                </a>
+              </div>
+            )}
             <label>
               URL del mando (Vercel)
               <input
@@ -723,5 +766,5 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
     </div>
-  )
+  )}
 }
