@@ -377,6 +377,15 @@ export default function App() {
         mediaAction(command.v)
         return
       }
+      // El teclado del mando escribe en la web del kiosco (buscar en Netflix).
+      if (command.k === 'text') {
+        if (kioskOpen) kioskRef.current?.text(command.v)
+        return
+      }
+      if (command.k === 'erase') {
+        if (kioskOpen) kioskRef.current?.erase()
+        return
+      }
       if (command.k === 'key') {
         if (command.v === 'Backspace') {
           if (kioskOpen) {
@@ -840,6 +849,20 @@ export default function App() {
             <p className="muted small">
               Build <code>{__COMMIT__}</code> · <code>{diag}</code>
             </p>
+            {kioskRef.current && (
+              <div className="row">
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => kioskRef.current?.open(`${location.origin}/check`)}
+                >
+                  Probar cursor, clic y teclas
+                </button>
+                <span className="muted small">
+                  Abre en la tele una página que cuenta lo que le llega del mando, antes de tocar Netflix.
+                </span>
+              </div>
+            )}
             {qr && (
               <div className="row">
                 <img className="qr-mini" src={qr} alt="Código QR para abrir el mando" width={132} height={132} />
