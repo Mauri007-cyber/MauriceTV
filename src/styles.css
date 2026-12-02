@@ -83,6 +83,8 @@ code {
 
 .shell {
   position: relative;
+  /* Por encima del halo: la luz nunca pasa por encima de los textos. */
+  z-index: 2;
   display: grid;
   grid-template-columns: 104px minmax(0, 1fr);
   height: 100%;
@@ -99,14 +101,6 @@ code {
   border: 1px solid var(--line);
   background: rgba(8, 12, 22, 0.6);
   backdrop-filter: blur(14px);
-}
-
-.rail-mark {
-  display: block;
-  width: 40px;
-  height: 40px;
-  margin: 0 auto 12px;
-  filter: drop-shadow(0 0 16px rgba(94, 231, 255, 0.4));
 }
 
 .rail-item {
@@ -144,19 +138,6 @@ code {
   display: flex;
   align-items: center;
   gap: 18px;
-}
-
-.brand-logo {
-  width: clamp(46px, 4.6vw, 64px);
-  height: auto;
-  filter: drop-shadow(0 0 26px rgba(94, 231, 255, 0.4));
-  animation: logo-breathe 7s ease-in-out infinite;
-}
-
-@keyframes logo-breathe {
-  50% {
-    filter: drop-shadow(0 0 34px rgba(255, 79, 216, 0.45));
-  }
 }
 
 .brand-row {
@@ -235,14 +216,6 @@ code {
   }
 }
 
-.lead {
-  max-width: 62ch;
-  margin: 10px 0 18px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -251,6 +224,7 @@ code {
 }
 
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -261,8 +235,8 @@ code {
   border: 1px solid var(--line);
   background: linear-gradient(150deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
   text-align: left;
-  animation: card-in 620ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-  animation-delay: calc(1500ms + var(--i, 0) * 90ms);
+  animation: card-in 360ms ease backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
   transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
 
@@ -425,48 +399,12 @@ select:focus {
   gap: 12px;
 }
 
-.setup {
-  display: grid;
-  place-items: center;
-  min-height: 100%;
-  padding: 24px;
-}
-
-.setup-card {
-  width: min(520px, 100%);
-  padding: 28px;
-  border-radius: 20px;
-  border: 1px solid var(--line);
-  background: rgba(8, 12, 22, 0.7);
-  backdrop-filter: blur(16px);
-}
-
-.setup-card h1 {
-  margin: 0 0 10px;
-  font-size: 26px;
-}
-
-.setup-card form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 16px 0;
-}
-
-.setup-card label,
 .panel label {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-size: 11.5px;
   color: var(--muted);
-}
-
-.fine {
-  margin: 0;
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: var(--faint);
 }
 
 .overlay {
@@ -490,6 +428,12 @@ select:focus {
 .overlay-top h2 {
   margin: 0;
   font-size: 22px;
+}
+
+.overlay-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 
 .player {
@@ -627,7 +571,7 @@ select:focus {
   color: var(--ink);
 }
 
-/* Fondo con vida: dos manchas que derivan muy despacio. */
+/* Fondo con vida barato: una mancha fija que solo cambia de opacidad. */
 .aura {
   position: fixed;
   inset: 0;
@@ -636,85 +580,47 @@ select:focus {
   pointer-events: none;
 }
 
-.aura::before,
-.aura::after {
+.aura::before {
   content: '';
   position: absolute;
-  width: 68vmax;
-  height: 68vmax;
-  border-radius: 50%;
+  inset: -20%;
+  background: radial-gradient(
+    46% 42% at 24% 22%,
+    rgba(94, 231, 255, 0.2),
+    transparent 70%
+  );
+  opacity: 0.8;
+  animation: aura-fade 18s ease-in-out infinite;
 }
 
-.aura::before {
-  left: -24vmax;
-  top: -28vmax;
-  background: radial-gradient(circle, rgba(94, 231, 255, 0.2), transparent 62%);
-  animation: drift-a 38s ease-in-out infinite alternate;
-}
-
-.aura::after {
-  right: -26vmax;
-  bottom: -32vmax;
-  background: radial-gradient(circle, rgba(255, 79, 216, 0.15), transparent 64%);
-  animation: drift-b 47s ease-in-out infinite alternate;
-}
-
-@keyframes drift-a {
-  to {
-    translate: 12vmax 9vmax;
-    scale: 1.14;
+@keyframes aura-fade {
+  50% {
+    opacity: 0.45;
   }
 }
 
-@keyframes drift-b {
-  to {
-    translate: -11vmax -9vmax;
-    scale: 1.1;
-  }
-}
-
-/* Luz que sigue al puntero del mando (o del ratón de la tele). */
+/* Luz que sigue al puntero: 480 px fijos movidos por transform (GPU), por
+   debajo del contenido, asi que no lava los textos ni repinta la pantalla. */
 .halo {
   position: fixed;
-  inset: 0;
-  z-index: 1;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 480px;
+  height: 480px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 280ms ease;
-  background: radial-gradient(
-    26vmax 26vmax at var(--mx, 50%) var(--my, 45%),
-    rgba(94, 231, 255, 0.14),
-    transparent 68%
-  );
+  transition: opacity 320ms ease;
+  will-change: transform, opacity;
+  background: radial-gradient(circle, rgba(94, 231, 255, 0.26), transparent 68%);
 }
 
 .halo.is-on {
   opacity: 1;
 }
 
-.intro-logo {
-  width: clamp(84px, 9vw, 140px);
-  height: auto;
-  filter: drop-shadow(0 0 40px rgba(94, 231, 255, 0.45));
-  animation: intro-logo 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-@keyframes intro-logo {
-  from {
-    opacity: 0;
-    scale: 0.7;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .aura::before,
-  .aura::after,
-  .brand-logo,
-  .intro-logo {
+  .aura::before {
     animation: none;
   }
 }
@@ -742,7 +648,7 @@ select:focus {
   }
 }
 
-/* Firma MauriceTV: wordmark de entrada y tarjetas escalonadas. */
+/* Firma MauriceTV: wordmark de entrada. */
 .intro {
   position: fixed;
   inset: 0;
@@ -831,4 +737,53 @@ select:focus {
   .card {
     animation: none;
   }
+}
+
+/* Inicio propio: ultimas usadas y fijadas. */
+.recents {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 18px;
+  flex-wrap: wrap;
+}
+
+.recents .eyebrow {
+  margin: 0 6px 0 0;
+}
+
+.recent {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.recent img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.recent:hover {
+  border-color: rgba(94, 231, 255, 0.45);
+}
+
+.card.is-pin {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+}
+
+.pin {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  color: var(--brand);
+  font-size: 15px;
+  line-height: 1;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--brand) 60%, transparent));
 }
