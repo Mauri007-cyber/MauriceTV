@@ -21,16 +21,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # El panel es la raíz del repo: no hay panel/ ni package-lock.json,
+      # así que sin cache de npm y con npm install.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: panel/package-lock.json
 
       - name: Compilar el panel
-        working-directory: panel
         run: |
-          npm ci
+          npm install --no-audit --no-fund
           npm run build
 
       - name: Versión
@@ -49,7 +48,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force stage | Out-Null
           Copy-Item kiosk/server.mjs, kiosk/MauriceTV.vbs, kiosk/tv.txt, kiosk/README.md stage/
-          Copy-Item panel/dist stage/dist -Recurse
+          Copy-Item dist stage/dist -Recurse
           Copy-Item (Get-Command node).Source stage/node.exe
           Get-ChildItem stage | Select-Object Name, Length
 
