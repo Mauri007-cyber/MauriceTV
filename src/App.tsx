@@ -15,11 +15,9 @@ import {
   startRoom,
 } from './cloud'
 import type { Command, Room } from './cloud'
-import { deriveKey, hasVault, newEntryId, open, seal, wipeVault } from './vault'
-import type { VaultEntry } from './vault'
 
-type View = 'home' | 'vault' | 'settings'
-type Overlay = { kind: 'app'; app: AppDef } | { kind: 'vault' } | null
+type View = 'home' | 'settings'
+type Overlay = { kind: 'app'; app: AppDef } | null
 
 const EMBED_KEY = 'salon.embed'
 const PINS_KEY = 'salon.pins'
@@ -82,10 +80,6 @@ export default function App() {
   const [pins, setPins] = useState<string[]>(() => readIds(PINS_KEY))
   const [recents, setRecents] = useState<string[]>(() => readIds(RECENT_KEY))
   const [cursorOn, setCursorOn] = useState(false)
-  const [unlocked, setUnlocked] = useState<VaultEntry[] | null>(null)
-  const [passphrase, setPassphrase] = useState('')
-  const [vaultError, setVaultError] = useState<string | null>(null)
-  const [draft, setDraft] = useState({ app: 'netflix', user: '', secret: '' })
   const [media, setMedia] = useState<MediaState>('idle')
   // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
   const [caps, setCaps] = useState({ seek: false, volume: false })
@@ -101,7 +95,6 @@ export default function App() {
   const pinFocusRef = useRef<number | null>(null)
   const lightTimer = useRef<number | null>(null)
   const haloRef = useRef<HTMLDivElement | null>(null)
-  const keyRef = useRef<CryptoKey | null>(null)
   const roomRef = useRef<Room | null>(null)
   const playerRef = useRef<PlayerHandle | null>(null)
   const kioskRef = useRef<Kiosk | null>(null)
@@ -590,54 +583,12 @@ export default function App() {
     localStorage.setItem(EMBED_KEY, JSON.stringify(next))
   }
 
-  const startVault = async () => {
-    if (!passphrase.trim()) return
-    setVaultError(null)
-    try {
-      const key = await deriveKey(passphrase)
-      keyRef.current = key
-      const entries = hasVault() ? await open(key) : []
-      setUnlocked(entries)
-      setPassphrase('')
-    } catch {
-      setVaultError('Passphrase incorrecta o bóveda dañada')
-    }
-  }
-
-  const persist = async (entries: VaultEntry[]) => {
-    if (!keyRef.current) return
-    await seal(keyRef.current, entries)
-    setUnlocked(entries)
-  }
-
-  const addEntry = async () => {
-    if (!draft.user.trim() || !draft.secret.trim() || !unlocked) return
-    await persist([...unlocked, { id: newEntryId(), app: draft.app, user: draft.user, secret: draft.secret }])
-    setDraft({ app: draft.app, user: '', secret: '' })
-    notify('Guardado cifrado')
-  }
-
-  const removeEntry = async (id: string) => {
-    if (!unlocked) return
-    await persist(unlocked.filter((entry) => entry.id !== id))
-  }
-
-  const copy = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      notify(`${label} copiado`)
-    } catch {
-      notify('No se pudo copiar')
-    }
-  }
-
   return (
     <div className="shell">
       <aside className="rail">
         {(
           [
             ['home', 'Apps'],
-            ['vault', 'Bóveda'],
             ['settings', 'Ajustes'],
           ] as [View, string][]
         ).map(([id, label]) => (
@@ -740,103 +691,6 @@ export default function App() {
           </>
         )}
 
-        {view === 'vault' && (
-          <section className="panel">
-            <h2>Bóveda cifrada</h2>
-            {!unlocked ? (
-              <div className="vault-lock">
-                <input
-                  type="password"
-                  value={passphrase}
-                  placeholder="Passphrase"
-                  autoComplete="current-password"
-                  onChange={(event) => setPassphrase(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void startVault()
-                  }}
-                />
-                <button type="button" className="primary" onClick={() => void startVault()}>
-                  Abrir bóveda
-                </button>
-                {vaultError && <p className="error">{vaultError}</p>}
-              </div>
-            ) : (
-              <div className="vault-open">
-                <div className="vault-form">
-                  <select value={draft.app} onChange={(event) => setDraft({ ...draft, app: event.target.value })}>
-                    {APPS.map((app) => (
-                      <option key={app.id} value={app.id}>
-                        {app.name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    placeholder="Usuario o email"
-                    value={draft.user}
-                    onChange={(event) => setDraft({ ...draft, user: event.target.value })}
-                  />
-                  <input
-                    placeholder="Contraseña"
-                    type="password"
-                    value={draft.secret}
-                    onChange={(event) => setDraft({ ...draft, secret: event.target.value })}
-                  />
-                  <button type="button" className="primary" onClick={() => void addEntry()}>
-                    Guardar
-                  </button>
-                </div>
-                <ul className="vault-list">
-                  {unlocked.length === 0 && <li className="muted">Todavía no hay nada guardado.</li>}
-                  {unlocked.map((entry) => {
-                    const app = appById(entry.app)
-                    return (
-                      <li key={entry.id}>
-                        <img src={app?.logo ?? ''} alt="" />
-                        <div>
-                          <strong>{app?.name ?? entry.app}</strong>
-                          <span>{entry.user}</span>
-                          <span className="secret">••••••••</span>
-                        </div>
-                        <button type="button" onClick={() => void copy(entry.user, 'Usuario')}>
-                          Copiar usuario
-                        </button>
-                        <button type="button" onClick={() => void copy(entry.secret, 'Contraseña')}>
-                          Copiar contraseña
-                        </button>
-                        <button type="button" className="ghost" onClick={() => void removeEntry(entry.id)}>
-                          Borrar
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => {
-                    setUnlocked(null)
-                    keyRef.current = null
-                  }}
-                >
-                  Cerrar bóveda
-                </button>
-                <button
-                  type="button"
-                  className="ghost danger"
-                  onClick={() => {
-                    wipeVault()
-                    setUnlocked(null)
-                    keyRef.current = null
-                    notify('Bóveda borrada')
-                  }}
-                >
-                  Borrar bóveda
-                </button>
-              </div>
-            )}
-          </section>
-        )}
-
         {view === 'settings' && (
           <section className="panel">
             <h2>Ajustes</h2>
@@ -848,6 +702,10 @@ export default function App() {
             </div>
             <p className="muted small">
               Build <code>{__COMMIT__}</code> · <code>{diag}</code>
+            </p>
+            <p className="muted small">
+              Los inicios de sesión se quedan en el navegador de la tele, app por app: no hace
+              falta guardarlos aparte.
             </p>
             {kioskRef.current && (
               <div className="row">
