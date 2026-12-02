@@ -456,7 +456,18 @@ select:focus {
 .player-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.player-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.player-hint + .player-state {
+  margin-left: 10px;
 }
 
 .player-state {
@@ -833,4 +844,23 @@ select:focus {
   padding: 6px;
   width: 132px;
   height: 132px;
+}
+
+/* La estrella de la tarjeta enfocada se marca sola: avisa de que se llega con ↑. */
+.card.is-focus ~ .pin-btn {
+  color: var(--ink);
+  border-color: rgba(94, 231, 255, 0.45);
+}
+
+.pin-btn.is-focus {
+  color: var(--ink);
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(94, 231, 255, 0.35);
+}
+
+.pin-hint {
+  margin: 2px 0 22px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
 }
