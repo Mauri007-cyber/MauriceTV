@@ -88,7 +88,7 @@ export default function App() {
   }, [])
 
   const mediaAction = useCallback(
-    (action: 'play' | 'pause' | 'toggle') => {
+    (action: 'play' | 'pause') => {
       const player = playerRef.current
       if (!player) {
         notify('Abre una app con reproductor')
@@ -96,8 +96,7 @@ export default function App() {
         return
       }
       if (action === 'play') player.play()
-      else if (action === 'pause') player.pause()
-      else player.toggle()
+      else player.pause()
     },
     [announce, notify],
   )

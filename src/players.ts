@@ -5,7 +5,6 @@ export type MediaState = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
 export type PlayerHandle = {
   play: () => void
   pause: () => void
-  toggle: () => void
   destroy: () => void
 }
 
@@ -33,7 +32,6 @@ type YouTubeNamespace = {
 type TwitchPlayer = {
   play: () => void
   pause: () => void
-  isPaused: () => boolean
   addEventListener: (event: string, handler: () => void) => void
 }
 
@@ -53,7 +51,6 @@ type SpotifyController = {
   play: () => void
   pause: () => void
   resume: () => void
-  togglePlay: () => void
   destroy: () => void
   addListener: (event: string, handler: (event?: { data?: { isPaused?: boolean } }) => void) => void
 }
@@ -143,7 +140,7 @@ async function youtubePlayer(
     const api = await waitFor(() => (globals.YT?.Player ? globals.YT : undefined))
     if (!frame.isConnected) return null
 
-    const state = { ready: false, playing: false, gone: false }
+    const state = { ready: false, gone: false }
     const player = new api.Player(frame, {
       ...(target.video ? { videoId: target.video } : {}),
       playerVars: target.list
@@ -155,13 +152,8 @@ async function youtubePlayer(
           notify('paused')
         },
         onStateChange: (event) => {
-          if (event.data === 1) {
-            state.playing = true
-            notify('playing')
-          } else if (event.data === 2 || event.data === 0) {
-            state.playing = false
-            notify('paused')
-          }
+          if (event.data === 1) notify('playing')
+          else if (event.data === 2 || event.data === 0) notify('paused')
         },
         onError: () => notify('error'),
       },
@@ -186,7 +178,6 @@ async function youtubePlayer(
     return {
       play,
       pause,
-      toggle: () => (state.playing ? pause() : play()),
       destroy: () => {
         if (state.gone) return
         state.gone = true
@@ -238,7 +229,6 @@ async function twitchPlayer(
     return {
       play,
       pause,
-      toggle: () => (player.isPaused() ? play() : pause()),
       destroy: () => {
         if (state.gone) return
         state.gone = true
@@ -299,7 +289,6 @@ async function spotifyPlayer(
     return {
       play: () => player.resume(),
       pause: () => player.pause(),
-      toggle: () => player.togglePlay(),
       destroy: () => {
         if (state.gone) return
         state.gone = true
