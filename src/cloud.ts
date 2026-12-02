@@ -1,42 +1,53 @@
-import { createClient } from '@supabase/supabase-js'
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
+import Peer from 'peerjs'
+import type { DataConnection } from 'peerjs'
 
-export type CloudConfig = { url: string; key: string }
+export type Command =
+  | { k: 'key'; v: string }
+  | { k: 'ptr'; dx: number; dy: number }
+  | { k: 'click' }
+  | { k: 'app'; id: string }
+  | { k: 'media'; v: 'play' | 'pause' }
 
-const CONFIG_KEY = 'salon.cloud'
-const ROOM_KEY = 'salon.room'
-const REMOTE_KEY = 'salon.remote'
-
-export function readConfig(): CloudConfig | null {
-  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
-  if (envUrl && envKey) return { url: envUrl, key: envKey }
-  try {
-    const raw = localStorage.getItem(CONFIG_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<CloudConfig>
-    if (typeof parsed.url !== 'string' || typeof parsed.key !== 'string') return null
-    if (!/^https:\/\/[\w.-]+\.supabase\.co$/.test(parsed.url)) return null
-    return { url: parsed.url, key: parsed.key }
-  } catch {
-    return null
-  }
+export type Room = {
+  send: (command: Command) => void
+  state: (on: boolean) => void
+  close: () => void
 }
 
-export function saveConfig(config: CloudConfig): void {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(config))
+export type RoomHandlers = {
+  onCommand?: (command: Command) => void
+  onState?: (on: boolean) => void
+  onRemotes?: (count: number) => void
+  onLive?: (live: boolean) => void
+}
+
+// PeerJS public cloud: no account, no project, no keys. Data goes peer to peer.
+const PANEL_PREFIX = 'salon-panel-'
+const ROOM_KEY = 'salon.room'
+const REMOTE_KEY = 'salon.remote'
+const RETRY_MS = 2500
+
+const NETWORK = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:global.stun.twilio.com:3478' },
+    ],
+  },
+}
+
+function panelId(room: string): string {
+  return `${PANEL_PREFIX}${room}`
 }
 
 export function readRoom(): string {
   const existing = localStorage.getItem(ROOM_KEY)
-  if (existing && /^[a-z0-9]{8,16}$/.test(existing)) return existing
-  const room = Math.random().toString(36).slice(2, 12)
-  localStorage.setItem(ROOM_KEY, room)
-  return room
+  if (existing && /^[a-z0-9]{8,20}$/.test(existing)) return existing
+  return newRoom()
 }
 
 export function newRoom(): string {
-  const room = Math.random().toString(36).slice(2, 12)
+  const room = Math.random().toString(36).slice(2, 14)
   localStorage.setItem(ROOM_KEY, room)
   return room
 }
@@ -49,22 +60,74 @@ export function saveRemoteBase(value: string): void {
   localStorage.setItem(REMOTE_KEY, value.replace(/\/+$/, ''))
 }
 
-export function makeClient(config: CloudConfig): SupabaseClient {
-  return createClient(config.url, config.key, {
-    realtime: { params: { eventsPerSecond: 40 } },
-    auth: { persistSession: false },
-  })
+// The QR only carries the random room: there is nothing else to configure.
+export function remoteUrl(room: string, base: string): string {
+  return `${base}/?s=${room}`
 }
 
-export type Command =
-  | { k: 'key'; v: string }
-  | { k: 'ptr'; dx: number; dy: number }
-  | { k: 'click' }
-  | { k: 'app'; id: string }
-  | { k: 'media'; v: 'play' | 'pause' }
+export function startRoom(_role: 'panel' | 'mando', room: string, handlers: RoomHandlers): Room {
+  let peer: Peer | null = null
+  let retry: number | null = null
+  let closed = false
+  let playing = false
+  const conns = new Set<DataConnection>()
 
-export function roomChannel(client: SupabaseClient, room: string): RealtimeChannel {
-  return client.channel(`salon-${room}`, {
-    config: { presence: { key: 'panel' }, broadcast: { self: false } },
-  })
+  const open = () => {
+    if (closed) return
+    peer = new Peer(panelId(room), { debug: 0, ...NETWORK })
+
+    peer.on('open', () => handlers.onLive?.(true))
+
+    // After a reload the old socket can still hold the id for a moment.
+    peer.on('error', (err) => {
+      if (closed || (err as { type?: string }).type !== 'unavailable-id') return
+      peer?.destroy()
+      peer = null
+      if (retry !== null) window.clearTimeout(retry)
+      retry = window.setTimeout(open, RETRY_MS)
+    })
+
+    peer.on('disconnected', () => {
+      handlers.onLive?.(false)
+      peer?.reconnect()
+    })
+
+    peer.on('connection', (conn) => {
+      conn.on('open', () => {
+        conns.add(conn)
+        handlers.onRemotes?.(conns.size)
+        // The remote that just linked starts with the real state.
+        conn.send({ t: 'state', on: playing })
+      })
+      conn.on('data', (raw) => {
+        const message = raw as { t?: string; c?: Command }
+        if (message.t === 'cmd' && message.c) handlers.onCommand?.(message.c)
+      })
+      const gone = () => {
+        if (conns.delete(conn)) handlers.onRemotes?.(conns.size)
+      }
+      conn.on('close', gone)
+      conn.on('error', gone)
+    })
+  }
+
+  open()
+
+  return {
+    send: (command) => {
+      for (const conn of conns) if (conn.open) conn.send({ t: 'cmd', c: command })
+    },
+    state: (on) => {
+      playing = on
+      for (const conn of conns) if (conn.open) conn.send({ t: 'state', on })
+    },
+    close: () => {
+      closed = true
+      if (retry !== null) window.clearTimeout(retry)
+      handlers.onLive?.(false)
+      conns.clear()
+      peer?.destroy()
+      peer = null
+    },
+  }
 }

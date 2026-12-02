@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import type { RealtimeChannel } from '@supabase/supabase-js'
 import { APPS, appById, mediaTarget } from './apps'
 import type { AppDef } from './apps'
 import { mountPlayer } from './players'
 import type { MediaState, PlayerHandle } from './players'
 import {
-  makeClient,
   newRoom,
-  readConfig,
   readRemoteBase,
   readRoom,
-  roomChannel,
-  saveConfig,
+  remoteUrl,
   saveRemoteBase,
+  startRoom,
 } from './cloud'
-import type { CloudConfig, Command } from './cloud'
+import type { Command, Room } from './cloud'
 import { deriveKey, hasVault, newEntryId, open, seal, wipeVault } from './vault'
 import type { VaultEntry } from './vault'
 
@@ -47,7 +44,6 @@ const MEDIA_LABEL: Record<MediaState, string> = {
 }
 
 export default function App() {
-  const [config, setConfig] = useState<CloudConfig | null>(() => readConfig())
   const [room, setRoom] = useState(() => readRoom())
   const [remoteBase, setRemoteBase] = useState(() => readRemoteBase())
   const [live, setLive] = useState(false)
@@ -70,7 +66,7 @@ export default function App() {
   const point = useRef({ x: 0, y: 0 })
   const hideTimer = useRef<number | null>(null)
   const keyRef = useRef<CryptoKey | null>(null)
-  const channelRef = useRef<RealtimeChannel | null>(null)
+  const roomRef = useRef<Room | null>(null)
   const playerRef = useRef<PlayerHandle | null>(null)
   const playerBox = useRef<HTMLDivElement | null>(null)
 
@@ -82,9 +78,7 @@ export default function App() {
   // Keeps the remote's Play/Pausa in sync with what is really playing.
   const announce = useCallback((state: MediaState) => {
     setMedia(state)
-    const channel = channelRef.current
-    if (!channel) return
-    void channel.send({ type: 'broadcast', event: 'play', payload: { on: state === 'playing' } })
+    roomRef.current?.state(state === 'playing')
   }, [])
 
   const mediaAction = useCallback(
@@ -106,28 +100,11 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [])
 
-  // Config from the QR/URL of another device (rare) or first run.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const url = params.get('u')
-    const key = params.get('k')
-    if (url && key) {
-      saveConfig({ url, key })
-      setConfig({ url, key })
-      window.history.replaceState({}, '', window.location.pathname)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!config) {
-      setQr(null)
-      return
-    }
-    const payload = `${remoteBase}/?s=${room}&u=${encodeURIComponent(config.url)}&k=${encodeURIComponent(config.key)}`
-    QRCode.toDataURL(payload, { margin: 2, width: 512, color: { dark: '#04050c', light: '#ffffff' } })
+    QRCode.toDataURL(remoteUrl(room, remoteBase), { margin: 2, width: 512, color: { dark: '#04050c', light: '#ffffff' } })
       .then(setQr)
       .catch(() => setQr(null))
-  }, [config, room, remoteBase])
+  }, [room, remoteBase])
 
   const handle = useCallback(
     (command: Command) => {
@@ -190,34 +167,19 @@ export default function App() {
   const handleRef = useRef(handle)
   handleRef.current = handle
 
+  // PeerJS public cloud over WSS: no project, no account, no keys.
   useEffect(() => {
-    if (!config) return
-    const client = makeClient(config)
-    let channel: RealtimeChannel | null = null
-    let disposed = false
-
-    const connect = () => {
-      if (disposed) return
-      channel = roomChannel(client, room)
-      channelRef.current = channel
-      channel.on('broadcast', { event: 'cmd' }, ({ payload }) => {
-        handleRef.current(payload as Command)
-      })
-      channel.on('presence', { event: 'sync' }, () => {
-        const state = channel?.presenceState() ?? {}
-        setRemotes(Object.keys(state).length)
-      })
-      channel.subscribe((status) => setLive(status === 'SUBSCRIBED'))
-    }
-
-    connect()
-
+    const session = startRoom('panel', room, {
+      onCommand: (command) => handleRef.current(command),
+      onLive: setLive,
+      onRemotes: setRemotes,
+    })
+    roomRef.current = session
     return () => {
-      disposed = true
-      channelRef.current = null
-      if (channel) void client.removeChannel(channel)
+      roomRef.current = null
+      session.close()
     }
-  }, [config, room])
+  }, [room])
 
   const activeApp = overlay?.kind === 'app' ? overlay.app : null
 
@@ -323,54 +285,7 @@ export default function App() {
     }
   }
 
-  const pairPayload = useMemo(() => {
-    if (!config) return ''
-    return `${remoteBase}/?s=${room}&u=${encodeURIComponent(config.url)}&k=${encodeURIComponent(config.key)}`
-  }, [config, room, remoteBase])
-
-  if (!config) {
-    return (
-      <main className="setup">
-        <div className="setup-card">
-          <p className="eyebrow">Salón · configuración</p>
-          <h1>Conecta Supabase</h1>
-          <p className="muted">
-            Pega la URL del proyecto y la clave <code>anon</code>. Se guardan solo en este navegador y
-            viajan al mando dentro del QR.
-          </p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              const data = new FormData(event.currentTarget)
-              const url = String(data.get('url') ?? '').trim().replace(/\/+$/, '')
-              const key = String(data.get('key') ?? '').trim()
-              if (!/^https:\/\/[\w.-]+\.supabase\.co$/.test(url) || key.length < 40) {
-                notify('Revisa la URL y la clave anon')
-                return
-              }
-              saveConfig({ url, key })
-              setConfig({ url, key })
-            }}
-          >
-            <label>
-              Project URL
-              <input name="url" placeholder="https://xxxx.supabase.co" autoComplete="off" />
-            </label>
-            <label>
-              Anon key
-              <input name="key" placeholder="eyJhbGciOi..." autoComplete="off" />
-            </label>
-            <button type="submit" className="primary">
-              Guardar y arrancar
-            </button>
-          </form>
-          <p className="fine">
-            La clave anon es pública por diseño; la seguridad real la ponen las políticas de Supabase.
-          </p>
-        </div>
-      </main>
-    )
-  }
+  const pairPayload = useMemo(() => remoteUrl(room, remoteBase), [room, remoteBase])
 
   return (
     <div className="shell">
@@ -443,7 +358,7 @@ export default function App() {
                 <p className="muted">
                   Las contraseñas se guardan cifradas con AES-GCM y una clave derivada de tu
                   passphrase (PBKDF2, 210 000 vueltas). Sin ella no se pueden leer, ni aquí ni en
-                  Supabase: no salen de este navegador.
+                  ningún otro sitio: no salen de este navegador.
                 </p>
                 <input
                   type="password"
@@ -558,7 +473,8 @@ export default function App() {
               />
             </label>
             <p className="muted small">
-              Si cambias de dominio, actualiza esto y vuelve a escanear. Payload actual: {pairPayload.slice(0, 48)}…
+              Si cambias de dominio, actualiza esto y vuelve a escanear. El QR actual apunta a{' '}
+              {pairPayload}
             </p>
             {APPS.filter((app) => app.embeddable).map((app) => (
               <label key={app.id}>
@@ -570,9 +486,11 @@ export default function App() {
                 />
               </label>
             ))}
-            <button type="button" className="ghost" onClick={() => setConfig(null)}>
-              Cambiar Supabase
-            </button>
+            <p className="muted small">
+              Va por PeerJS, un enlace público entre los dos navegadores: no hay cuenta, proyecto
+              ni claves que configurar. Quien tenga el QR puede mandar; la bóveda no sale de este
+              navegador.
+            </p>
           </section>
         )}
       </main>
