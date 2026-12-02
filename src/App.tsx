@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { APPS, appById, mediaTarget } from './apps'
 import type { AppDef } from './apps'
@@ -68,6 +68,10 @@ export default function App() {
   const cursorRef = useRef<HTMLDivElement | null>(null)
   const point = useRef({ x: 0, y: 0 })
   const hideTimer = useRef<number | null>(null)
+  const cursorOnRef = useRef(false)
+  const focusRef = useRef(0)
+  const lightTimer = useRef<number | null>(null)
+  const haloRef = useRef<HTMLDivElement | null>(null)
   const keyRef = useRef<CryptoKey | null>(null)
   const roomRef = useRef<Room | null>(null)
   const playerRef = useRef<PlayerHandle | null>(null)
@@ -82,6 +86,20 @@ export default function App() {
   const announce = useCallback((state: MediaState) => {
     setMedia(state)
     roomRef.current?.state(state === 'playing')
+  }, [])
+
+  // Soft light that follows the pointer, on the panel or from the remote.
+  const showLight = useCallback((x: number, y: number) => {
+    const halo = haloRef.current
+    if (!halo) return
+    halo.style.setProperty('--mx', `${x}px`)
+    halo.style.setProperty('--my', `${y}px`)
+    halo.classList.add('is-on')
+    if (lightTimer.current) window.clearTimeout(lightTimer.current)
+    lightTimer.current = window.setTimeout(() => {
+      halo.classList.remove('is-on')
+      lightTimer.current = null
+    }, 3400)
   }, [])
 
   const mediaAction = useCallback(
@@ -102,6 +120,29 @@ export default function App() {
     const timer = window.setInterval(() => setNow(clockNow()), 15000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    focusRef.current = focus
+  }, [focus])
+
+  // A mouse or a trackpad on the TV also lights the screen.
+  useEffect(() => {
+    let raf = 0
+    let spot = { x: 0, y: 0 }
+    const move = (event: PointerEvent) => {
+      spot = { x: event.clientX, y: event.clientY }
+      if (raf) return
+      raf = window.requestAnimationFrame(() => {
+        raf = 0
+        showLight(spot.x, spot.y)
+      })
+    }
+    window.addEventListener('pointermove', move)
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf)
+      window.removeEventListener('pointermove', move)
+    }
+  }, [showLight])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setIntro(false), 3300)
@@ -147,14 +188,23 @@ export default function App() {
         const node = cursorRef.current
         point.current.x = Math.min(window.innerWidth - 2, Math.max(2, point.current.x + command.dx))
         point.current.y = Math.min(window.innerHeight - 2, Math.max(2, point.current.y + command.dy))
+        // Moved straight on the DOM: a React render per pointer event made the
+        // cursor feel sticky.
         if (node) node.style.transform = `translate3d(${point.current.x}px, ${point.current.y}px, 0)`
-        setCursorOn(true)
+        showLight(point.current.x, point.current.y)
+        if (!cursorOnRef.current) {
+          cursorOnRef.current = true
+          setCursorOn(true)
+        }
         if (hideTimer.current) window.clearTimeout(hideTimer.current)
-        hideTimer.current = window.setTimeout(() => setCursorOn(false), 2600)
+        hideTimer.current = window.setTimeout(() => {
+          cursorOnRef.current = false
+          setCursorOn(false)
+        }, 2600)
         const target = document.elementFromPoint(point.current.x, point.current.y)?.closest<HTMLElement>('[data-app]')
         if (target) {
           const index = APPS.findIndex((app) => app.id === target.dataset.app)
-          if (index >= 0) setFocus(index)
+          if (index >= 0 && index !== focusRef.current) setFocus(index)
         }
         return
       }
@@ -294,12 +344,10 @@ export default function App() {
     }
   }
 
-  const pairPayload = useMemo(() => remoteUrl(room, remoteBase), [room, remoteBase])
-
   return (
     <div className="shell">
       <aside className="rail">
-        <span className="rail-mark">M</span>
+        <img className="rail-mark" src="/mauricetv.svg" alt="MauriceTV" width={38} height={38} />
         {(
           [
             ['home', 'Apps'],
@@ -323,9 +371,15 @@ export default function App() {
 
       <main className="stage">
         <header className="top">
-          <div>
-            <p className="eyebrow">MauriceTV · {now}</p>
-            <h1>Tu tele, en cualquier pantalla</h1>
+          <div className="brandline">
+            <img className="brand-logo" src="/mauricetv.svg" alt="" aria-hidden="true" />
+            <div>
+              <div className="brand-row">
+                <span className="wordmark">MauriceTV</span>
+                <span className="clock">{now}</span>
+              </div>
+              <h1>Tu tele, en cualquier pantalla</h1>
+            </div>
           </div>
           <div className={`pill${live ? ' is-on' : ''}`}>
             <span className="dot" />
@@ -335,10 +389,6 @@ export default function App() {
 
         {view === 'home' && (
           <>
-            <p className="lead">
-              Elige una app. Las que tienen reproductor propio se abren aquí y las controla el móvil;
-              las demás abren su web y vuelves con el botón.
-            </p>
             <div className="grid">
               {APPS.map((app, index) => (
                 <button
@@ -364,11 +414,6 @@ export default function App() {
             <h2>Bóveda cifrada</h2>
             {!unlocked ? (
               <div className="vault-lock">
-                <p className="muted">
-                  Las contraseñas se guardan cifradas con AES-GCM y una clave derivada de tu
-                  passphrase (PBKDF2, 210 000 vueltas). Sin ella no se pueden leer, ni aquí ni en
-                  ningún otro sitio: no salen de este navegador.
-                </p>
                 <input
                   type="password"
                   value={passphrase}
@@ -464,9 +509,6 @@ export default function App() {
         {view === 'settings' && (
           <section className="panel">
             <h2>Ajustes</h2>
-            <p className="muted">
-              La sala cambia si la reinicias: el QR nuevo vuelve a emparejar el móvil.
-            </p>
             <div className="row">
               <code>sala {room}</code>
               <button type="button" className="ghost" onClick={() => setRoom(newRoom())}>
@@ -484,10 +526,6 @@ export default function App() {
                 onBlur={() => saveRemoteBase(remoteBase)}
               />
             </label>
-            <p className="muted small">
-              Si cambias de dominio, actualiza esto y vuelve a escanear. El QR actual apunta a{' '}
-              {pairPayload}
-            </p>
             {APPS.filter((app) => app.embeddable).map((app) => (
               <label key={app.id}>
                 {app.name} · vídeo, canal o playlist
@@ -498,11 +536,6 @@ export default function App() {
                 />
               </label>
             ))}
-            <p className="muted small">
-              Va por PeerJS, un enlace público entre los dos navegadores: no hay cuenta, proyecto
-              ni claves que configurar. Quien tenga el QR puede mandar; la bóveda no sale de este
-              navegador.
-            </p>
           </section>
         )}
       </main>
@@ -518,6 +551,9 @@ export default function App() {
           </div>
         </aside>
       )}
+
+      <div className="aura" aria-hidden="true" />
+      <div ref={haloRef} className="halo" aria-hidden="true" />
 
       <div ref={cursorRef} className={`cursor${cursorOn ? ' is-on' : ''}`} aria-hidden="true">
         <span />
@@ -602,6 +638,7 @@ export default function App() {
 
       {intro && (
         <div className="intro" aria-hidden="true">
+          <img className="intro-logo" src="/mauricetv.svg" alt="" />
           <strong className="intro-word">MauriceTV</strong>
           <span className="intro-line" />
         </div>

@@ -26,26 +26,14 @@ export type RoomHandlers = {
 const PANEL_PREFIX = 'salon-panel-'
 const ROOM_KEY = 'salon.room'
 const REMOTE_KEY = 'salon.remote'
-const WATCH_MS = 3000
-const SILENCE_MS = 12000
+const WATCH_MS = 2000
+const SILENCE_MS = 6000
 
-// STUN plus a public TURN fallback: a phone on mobile data behind a strict NAT
-// can still reach the TV.
+// Only STUN: a dead public TURN makes ICE gathering wait and the link arrive
+// seconds late. STUN is enough for phone and TV on home and mobile networks.
 const NETWORK = {
   config: {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:global.stun.twilio.com:3478' },
-      {
-        urls: [
-          'turn:openrelay.metered.ca:80',
-          'turn:openrelay.metered.ca:443',
-          'turn:openrelay.metered.ca:443?transport=tcp',
-        ],
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-    ],
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   },
 }
 

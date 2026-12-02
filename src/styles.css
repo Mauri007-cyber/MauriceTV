@@ -102,17 +102,11 @@ code {
 }
 
 .rail-mark {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  font-size: 15px;
-  margin: 0 auto 10px;
-  border-radius: 11px;
-  font-weight: 700;
-  color: #04050c;
-  background: linear-gradient(140deg, var(--cyan), #9ef4ff);
-  box-shadow: 0 0 22px rgba(94, 231, 255, 0.45);
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 12px;
+  filter: drop-shadow(0 0 16px rgba(94, 231, 255, 0.4));
 }
 
 .rail-item {
@@ -146,14 +140,59 @@ code {
   gap: 20px;
 }
 
+.brandline {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.brand-logo {
+  width: clamp(46px, 4.6vw, 64px);
+  height: auto;
+  filter: drop-shadow(0 0 26px rgba(94, 231, 255, 0.4));
+  animation: logo-breathe 7s ease-in-out infinite;
+}
+
+@keyframes logo-breathe {
+  50% {
+    filter: drop-shadow(0 0 34px rgba(255, 79, 216, 0.45));
+  }
+}
+
+.brand-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+/* Logo, hora y titulo comparten el mismo degradado. */
+.wordmark,
+.clock,
 .top h1 {
-  margin: 0;
-  font-size: clamp(24px, 2.6vw, 40px);
-  letter-spacing: -0.02em;
   background: linear-gradient(100deg, #fff, var(--cyan) 55%, var(--magenta));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.wordmark {
+  font-size: clamp(20px, 1.9vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.clock {
+  font-family: var(--mono);
+  font-size: clamp(16px, 1.5vw, 22px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.top h1 {
+  margin: 6px 0 0;
+  font-size: clamp(38px, 4.8vw, 72px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
 }
 
 .pill {
@@ -249,9 +288,17 @@ code {
 
 .card.is-focus,
 .card:hover {
-  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent), 0 14px 34px rgba(0, 0, 0, 0.45);
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--brand) 72%, transparent);
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--brand) 18%, rgba(255, 255, 255, 0.03)),
+    rgba(255, 255, 255, 0.02)
+  );
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--brand) 62%, transparent),
+    0 26px 60px rgba(0, 0, 0, 0.5),
+    0 0 70px color-mix(in srgb, var(--brand) 30%, transparent);
+  transform: translateY(-5px) scale(1.015);
 }
 
 .panel {
@@ -578,6 +625,98 @@ select:focus {
   background: rgba(8, 12, 22, 0.95);
   font-size: 12px;
   color: var(--ink);
+}
+
+/* Fondo con vida: dos manchas que derivan muy despacio. */
+.aura {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.aura::before,
+.aura::after {
+  content: '';
+  position: absolute;
+  width: 68vmax;
+  height: 68vmax;
+  border-radius: 50%;
+}
+
+.aura::before {
+  left: -24vmax;
+  top: -28vmax;
+  background: radial-gradient(circle, rgba(94, 231, 255, 0.2), transparent 62%);
+  animation: drift-a 38s ease-in-out infinite alternate;
+}
+
+.aura::after {
+  right: -26vmax;
+  bottom: -32vmax;
+  background: radial-gradient(circle, rgba(255, 79, 216, 0.15), transparent 64%);
+  animation: drift-b 47s ease-in-out infinite alternate;
+}
+
+@keyframes drift-a {
+  to {
+    translate: 12vmax 9vmax;
+    scale: 1.14;
+  }
+}
+
+@keyframes drift-b {
+  to {
+    translate: -11vmax -9vmax;
+    scale: 1.1;
+  }
+}
+
+/* Luz que sigue al puntero del mando (o del ratón de la tele). */
+.halo {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    26vmax 26vmax at var(--mx, 50%) var(--my, 45%),
+    rgba(94, 231, 255, 0.14),
+    transparent 68%
+  );
+}
+
+.halo.is-on {
+  opacity: 1;
+}
+
+.intro-logo {
+  width: clamp(84px, 9vw, 140px);
+  height: auto;
+  filter: drop-shadow(0 0 40px rgba(94, 231, 255, 0.45));
+  animation: intro-logo 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes intro-logo {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura::before,
+  .aura::after,
+  .brand-logo,
+  .intro-logo {
+    animation: none;
+  }
 }
 
 @media (max-width: 1100px) {
