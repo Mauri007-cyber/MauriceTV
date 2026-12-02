@@ -32,15 +32,24 @@ const ID_RETRY_MS = 1200
 
 // The public cloud server is named outright: leaving it to the default made
 // some versions probe fallbacks before registering the name.
-// Only STUN: a dead public TURN makes ICE gathering wait and the link arrive
-// seconds late.
+// With only STUN, a home router or 4G (CGNAT/symmetric NAT) never links: the
+// panel stays "Conectando". The relay that the PeerJS client ships with goes
+// back in, plus two STUN.
 const NETWORK = {
   host: '0.peerjs.com',
   port: 443,
   secure: true,
   path: '/',
   config: {
-    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      {
+        urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+        username: 'peerjs',
+        credential: 'peerjsp',
+      },
+    ],
   },
 }
 
