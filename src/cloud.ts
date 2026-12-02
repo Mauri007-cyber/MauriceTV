@@ -26,12 +26,19 @@ export type RoomHandlers = {
 const PANEL_PREFIX = 'salon-panel-'
 const ROOM_KEY = 'salon.room'
 const REMOTE_KEY = 'salon.remote'
-const WATCH_MS = 2000
-const SILENCE_MS = 6000
+const WATCH_MS = 1500
+const SILENCE_MS = 4000
+const ID_RETRY_MS = 1200
 
+// The public cloud server is named outright: leaving it to the default made
+// some versions probe fallbacks before registering the name.
 // Only STUN: a dead public TURN makes ICE gathering wait and the link arrive
-// seconds late. STUN is enough for phone and TV on home and mobile networks.
+// seconds late.
 const NETWORK = {
+  host: '0.peerjs.com',
+  port: 443,
+  secure: true,
+  path: '/',
   config: {
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   },
@@ -71,6 +78,8 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   let sweep: number | null = null
   let closed = false
   let playing = false
+  // After a reload the server can still hold the name for a moment.
+  let retryAt = 0
   const conns = new Map<DataConnection, number>()
   handlers.onDebug?.('P2P: conectando')
 
@@ -105,7 +114,7 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   }
 
   const open = () => {
-    if (closed || (peer && !peer.destroyed)) return
+    if (closed || (peer && !peer.destroyed) || Date.now() < retryAt) return
     const next = new Peer(panelId(room), { debug: 0, ...NETWORK })
     peer = next
     next.on('open', () => {
@@ -120,17 +129,22 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
       if (peer !== next) return
       peer = null
       next.destroy()
+      // Do not wait for the sweep: register again right away.
+      open()
     })
     next.on('connection', attach)
     next.on('error', (err) => {
       const type = (err as { type?: string }).type ?? 'error'
       handlers.onDebug?.(`P2P error: ${type}`)
-      // After a reload the old socket can still hold the id for a moment.
+      // After a reload the old socket can still hold the id for a moment,
+      // so back off instead of hammering the same name.
       if (type !== 'unavailable-id') return
       if (peer !== next) return
       peer = null
       handlers.onLive?.(false)
       next.destroy()
+      retryAt = Date.now() + ID_RETRY_MS
+      handlers.onDebug?.('P2P: nombre ocupado, reintentando')
     })
   }
 
