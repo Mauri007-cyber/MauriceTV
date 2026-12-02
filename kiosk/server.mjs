@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // salon-kiosk: abre el navegador en kiosco en la pantalla de la tele, sirve el
 // panel y deja que el mando del movil conduzca la web de verdad (Netflix y
-// compania) por CDP: raton, teclas y scroll reales dentro de la pagina.
+// compania) por CDP: raton, teclas, texto y scroll dentro de la pagina.
 //
 // Sin dependencias: solo Node 22+ (trae WebSocket global) y Edge o Chrome.
 //
@@ -33,7 +33,10 @@ const PORT = Number(arg('port', 8787))
 const CDP_PORT = Number(arg('cdp', 9222))
 const TV_X = Number(arg('tv-x', 0))
 const TV_Y = Number(arg('tv-y', 0))
-const DIST = resolve(arg('dist', join(here, '..', 'panel', 'dist')))
+// En el repo el panel esta en ../panel/dist; en el instalador, junto al agente.
+const DIST = resolve(
+  arg('dist', existsSync(join(here, 'dist')) ? join(here, 'dist') : join(here, '..', 'panel', 'dist')),
+)
 const PROFILE = resolve(arg('profile', join(here, '.profile')))
 
 const TYPES = {
