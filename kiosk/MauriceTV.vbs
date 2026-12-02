@@ -10,4 +10,10 @@ If fso.FileExists(sh.CurrentDirectory & "\tv.txt") Then
 End If
 If tvx = "" Then tvx = "0"
 
-sh.Run "node server.mjs --tv-x " & tvx, 0, False
+' En el instalador, node.exe viaja al lado del agente: se usa ese y no el del sistema.
+launcher = "node"
+If fso.FileExists(sh.CurrentDirectory & "\node.exe") Then
+  launcher = """" & sh.CurrentDirectory & "\node.exe""""
+End If
+
+sh.Run launcher & " server.mjs --tv-x " & tvx, 0, False
