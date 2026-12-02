@@ -4,6 +4,8 @@ import { APPS, appById, mediaTarget } from './apps'
 import type { AppDef } from './apps'
 import { mountPlayer } from './players'
 import type { MediaState, PlayerHandle } from './players'
+import { createKiosk } from './kiosk'
+import type { Kiosk } from './kiosk'
 import {
   newRoom,
   readRemoteBase,
@@ -87,6 +89,9 @@ export default function App() {
   const [media, setMedia] = useState<MediaState>('idle')
   // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
   const [caps, setCaps] = useState({ seek: false, volume: false })
+  // Con el kiosco de la tele delante, la web real ocupa la pantalla y el panel
+  // se queda detras: mientras tanto el mando conduce esa web, no el panel.
+  const [kioskOpen, setKioskOpen] = useState(false)
 
   const cursorRef = useRef<HTMLDivElement | null>(null)
   const point = useRef({ x: 0, y: 0 })
@@ -99,6 +104,7 @@ export default function App() {
   const keyRef = useRef<CryptoKey | null>(null)
   const roomRef = useRef<Room | null>(null)
   const playerRef = useRef<PlayerHandle | null>(null)
+  const kioskRef = useRef<Kiosk | null>(null)
   const playerBox = useRef<HTMLDivElement | null>(null)
   const gridRef = useRef<HTMLDivElement | null>(null)
 
@@ -124,6 +130,11 @@ export default function App() {
       writeIds(RECENT_KEY, next)
       return next
     })
+    const kiosk = kioskRef.current
+    if (kiosk) {
+      kiosk.open(app.url)
+      return
+    }
     if (!app.embeddable) {
       const win = window.open(app.url, '_blank')
       if (win) {
@@ -137,6 +148,18 @@ export default function App() {
   const notify = useCallback((text: string) => {
     setToast(text)
     window.setTimeout(() => setToast(null), 2200)
+  }, [])
+
+  // Solo dentro de salon-kiosk (?kiosk=1). Ahi si se puede tener Netflix de
+  // verdad: el agente abre la web en otra pestaña y le pasa raton y teclas.
+  useEffect(() => {
+    kioskRef.current = createKiosk({
+      onOpen: () => setKioskOpen(true),
+      onClose: () => setKioskOpen(false),
+    })
+    return () => {
+      kioskRef.current = null
+    }
   }, [])
 
   const togglePin = useCallback(
@@ -356,8 +379,17 @@ export default function App() {
       }
       if (command.k === 'key') {
         if (command.v === 'Backspace') {
+          if (kioskOpen) {
+            kioskRef.current?.close()
+            return
+          }
           setPinFocus(null)
           setOverlay(null)
+          return
+        }
+        // Con una web del kiosco delante, las teclas son para esa web.
+        if (kioskOpen) {
+          kioskRef.current?.key(command.v)
           return
         }
         // Con una app abierta, las flechas y el OK mueven su reproductor.
@@ -375,6 +407,10 @@ export default function App() {
         return
       }
       if (command.k === 'ptr') {
+        if (kioskOpen) {
+          kioskRef.current?.move(command.dx, command.dy)
+          return
+        }
         const node = cursorRef.current
         point.current.x = Math.min(window.innerWidth - 2, Math.max(2, point.current.x + command.dx))
         point.current.y = Math.min(window.innerHeight - 2, Math.max(2, point.current.y + command.dy))
@@ -399,6 +435,10 @@ export default function App() {
         return
       }
       if (command.k === 'click') {
+        if (kioskOpen) {
+          kioskRef.current?.click()
+          return
+        }
         // Con el reproductor abierto, el puntero sobre el video manda: izquierda
         // retrocede, centro pausa o arranca y derecha avanza.
         const box = playerBox.current
@@ -429,7 +469,7 @@ export default function App() {
         node?.closest<HTMLElement>('button')?.click()
       }
     },
-    [focus, home, media, mediaAction, moveFocus, openApp, overlay, pinFocus, playerKey, seek, toggleFocusedPin, view],
+    [focus, home, kioskOpen, media, mediaAction, moveFocus, openApp, overlay, pinFocus, playerKey, seek, toggleFocusedPin, view],
   )
 
   const handleRef = useRef(handle)
@@ -994,5 +1034,5 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
     </div>
-  )}
+  )
 }
