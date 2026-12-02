@@ -87,34 +87,30 @@ export function appById(id: string): AppDef | null {
   return APPS.find((app) => app.id === id) ?? null
 }
 
-function youtubeId(input: string): string | null {
-  const value = input.trim()
-  if (/^[\w-]{11}$/.test(value)) return value
-  const patterns = [
-    /youtu\.be\/([\w-]{11})/,
-    /[?&]v=([\w-]{11})/,
-    /youtube\.com\/embed\/([\w-]{11})/,
-    /youtube\.com\/playlist\?list=([\w-]+)/,
-    /[?&]list=([\w-]+)/,
-  ]
-  for (const pattern of patterns) {
-    const match = pattern.exec(value)
-    if (match) return match[1]
-  }
+export type MediaTarget =
+  | { kind: 'youtube'; video?: string; list?: string }
+  | { kind: 'twitch'; channel: string }
+  | { kind: 'spotify'; uri: string }
+
+function youtubeTarget(value: string): { video?: string; list?: string } | null {
+  if (/^[\w-]{11}$/.test(value)) return { video: value }
+  const list = /[?&]list=([\w-]+)/.exec(value)?.[1]
+  const video =
+    /youtu\.be\/([\w-]{11})/.exec(value)?.[1] ??
+    /[?&]v=([\w-]{11})/.exec(value)?.[1] ??
+    /youtube\.com\/embed\/([\w-]{11})/.exec(value)?.[1]
+  if (list && !video) return { list }
+  if (video) return { video }
   return null
 }
 
-export function embedUrl(app: AppDef, raw: string): string | null {
+export function mediaTarget(app: AppDef, raw: string): MediaTarget | null {
   const value = raw.trim()
   if (!value) return null
 
   if (app.id === 'youtube') {
-    const id = youtubeId(value)
-    if (!id) return null
-    if (value.includes('list=') && !value.includes('v=')) {
-      return `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(id)}`
-    }
-    return `https://www.youtube.com/embed/${id}?autoplay=1`
+    const target = youtubeTarget(value)
+    return target ? { kind: 'youtube', ...target } : null
   }
 
   if (app.id === 'twitch') {
@@ -123,13 +119,13 @@ export function embedUrl(app: AppDef, raw: string): string | null {
       .split(/[/?#]/)[0]
       .toLowerCase()
     if (!/^[a-z0-9_]{3,25}$/.test(channel)) return null
-    return `https://player.twitch.tv/?channel=${channel}&parent=${location.hostname}&autoplay=true`
+    return { kind: 'twitch', channel }
   }
 
   if (app.id === 'spotify') {
-    const match = /(track|album|playlist|artist)[/:]([\w]+)/.exec(value)
+    const match = /(track|album|playlist|artist|episode|show)[/:]([\w]+)/.exec(value)
     if (!match) return null
-    return `https://open.spotify.com/embed/${match[1]}/${match[2]}?utm_source=generator&theme=0`
+    return { kind: 'spotify', uri: `spotify:${match[1]}:${match[2]}` }
   }
 
   return null

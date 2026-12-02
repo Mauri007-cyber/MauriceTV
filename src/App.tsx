@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { APPS, appById, embedUrl } from './apps'
+import { APPS, appById, mediaTarget } from './apps'
 import type { AppDef } from './apps'
+import { mountPlayer } from './players'
+import type { MediaState, PlayerHandle } from './players'
 import {
   makeClient,
   newRoom,
@@ -36,6 +38,14 @@ function clockNow(): string {
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 }
 
+const MEDIA_LABEL: Record<MediaState, string> = {
+  idle: 'Sin reproductor',
+  loading: 'Cargando',
+  playing: 'Reproduciendo',
+  paused: 'En pausa',
+  error: 'No se pudo cargar',
+}
+
 export default function App() {
   const [config, setConfig] = useState<CloudConfig | null>(() => readConfig())
   const [room, setRoom] = useState(() => readRoom())
@@ -54,16 +64,43 @@ export default function App() {
   const [passphrase, setPassphrase] = useState('')
   const [vaultError, setVaultError] = useState<string | null>(null)
   const [draft, setDraft] = useState({ app: 'netflix', user: '', secret: '' })
+  const [media, setMedia] = useState<MediaState>('idle')
 
   const cursorRef = useRef<HTMLDivElement | null>(null)
   const point = useRef({ x: 0, y: 0 })
   const hideTimer = useRef<number | null>(null)
   const keyRef = useRef<CryptoKey | null>(null)
+  const channelRef = useRef<RealtimeChannel | null>(null)
+  const playerRef = useRef<PlayerHandle | null>(null)
+  const playerBox = useRef<HTMLDivElement | null>(null)
 
   const notify = useCallback((text: string) => {
     setToast(text)
     window.setTimeout(() => setToast(null), 2200)
   }, [])
+
+  // Keeps the remote's Play/Pausa in sync with what is really playing.
+  const announce = useCallback((state: MediaState) => {
+    setMedia(state)
+    const channel = channelRef.current
+    if (!channel) return
+    void channel.send({ type: 'broadcast', event: 'play', payload: { on: state === 'playing' } })
+  }, [])
+
+  const mediaAction = useCallback(
+    (action: 'play' | 'pause' | 'toggle') => {
+      const player = playerRef.current
+      if (!player) {
+        notify('Abre una app con reproductor')
+        announce('idle')
+        return
+      }
+      if (action === 'play') player.play()
+      else if (action === 'pause') player.pause()
+      else player.toggle()
+    },
+    [announce, notify],
+  )
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(clockNow()), 15000)
@@ -98,6 +135,10 @@ export default function App() {
       if (command.k === 'app') {
         const app = appById(command.id)
         if (app) setOverlay({ kind: 'app', app })
+        return
+      }
+      if (command.k === 'media') {
+        mediaAction(command.v)
         return
       }
       if (command.k === 'key') {
@@ -144,7 +185,7 @@ export default function App() {
         node?.closest<HTMLElement>('button')?.click()
       }
     },
-    [focus, overlay, view],
+    [focus, mediaAction, overlay, view],
   )
 
   const handleRef = useRef(handle)
@@ -159,6 +200,7 @@ export default function App() {
     const connect = () => {
       if (disposed) return
       channel = roomChannel(client, room)
+      channelRef.current = channel
       channel.on('broadcast', { event: 'cmd' }, ({ payload }) => {
         handleRef.current(payload as Command)
       })
@@ -173,9 +215,44 @@ export default function App() {
 
     return () => {
       disposed = true
+      channelRef.current = null
       if (channel) void client.removeChannel(channel)
     }
   }, [config, room])
+
+  // Official player, so play/pause from the remote reaches real playback.
+  useEffect(() => {
+    playerRef.current = null
+    if (overlay?.kind !== 'app') {
+      setMedia('idle')
+      return
+    }
+    const box = playerBox.current
+    if (!box) return
+    const target = mediaTarget(overlay.app, embeds[overlay.app.id] ?? '')
+    if (!target) {
+      setMedia('idle')
+      return
+    }
+    setMedia('loading')
+    let closed = false
+    const pending = mountPlayer(target, box, (state) => {
+      if (!closed) announce(state)
+    })
+    void pending.then((handle) => {
+      if (!handle) return
+      if (closed) {
+        handle.destroy()
+        return
+      }
+      playerRef.current = handle
+    })
+    return () => {
+      closed = true
+      playerRef.current = null
+      void pending.then((handle) => handle?.destroy())
+    }
+  }, [announce, embeds, overlay])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -524,13 +601,30 @@ export default function App() {
               Volver al panel
             </button>
           </header>
-          {overlay.app.embeddable && embedUrl(overlay.app, embeds[overlay.app.id] ?? '') ? (
-            <iframe
-              title={overlay.app.name}
-              src={embedUrl(overlay.app, embeds[overlay.app.id] ?? '') ?? ''}
-              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-              allowFullScreen
-            />
+          {overlay.app.embeddable && mediaTarget(overlay.app, embeds[overlay.app.id] ?? '') ? (
+            <div className="player">
+              <div ref={playerBox} className="player-box" />
+              <div className="player-bar">
+                <button type="button" className="ghost" onClick={() => mediaAction('play')}>
+                  Play
+                </button>
+                <button type="button" className="ghost" onClick={() => mediaAction('pause')}>
+                  Pausa
+                </button>
+                <span className={`player-state${media === 'playing' ? ' is-on' : ''}`}>
+                  {MEDIA_LABEL[media]}
+                </span>
+                {media === 'error' && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => window.open(overlay.app.url, '_blank')}
+                  >
+                    Abrir en pestaña
+                  </button>
+                )}
+              </div>
+            </div>
           ) : overlay.app.embeddable ? (
             <div className="notice">
               <p>Falta configurar {overlay.app.name}: pega un vídeo, canal o playlist en Ajustes y se abre aquí.</p>

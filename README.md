@@ -20,7 +20,7 @@ VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
 
 La anon key es pública por diseño. Para cerrar el canal a terceros, activa RLS/Realtime Authorization en Supabase y usa canales privados.
 
-En **Ajustes** puedes cambiar la URL del mando si no usas `salon-mando.vercel.app`, rotar la sala (invalida el QR anterior) y pegar el vídeo de YouTube, el canal de Twitch o la playlist de Spotify para los reproductores incrustados.
+En **Ajustes** puedes cambiar la URL del mando si no usas `salon-mando.vercel.app`, rotar la sala (invalida el QR anterior) y pegar el vídeo de YouTube, el canal de Twitch o la playlist de Spotify. El panel los monta con sus reproductores oficiales (YouTube IFrame API, Twitch Player y Spotify iFrame API), así que **Play/Pausa** del mando pausa y reanuda de verdad; la barra del reproductor muestra el estado y el mando lo recibe por Realtime.
 
 ## Apps
 

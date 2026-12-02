@@ -61,6 +61,7 @@ export type Command =
   | { k: 'ptr'; dx: number; dy: number }
   | { k: 'click' }
   | { k: 'app'; id: string }
+  | { k: 'media'; v: 'play' | 'pause' | 'toggle' }
 
 export function roomChannel(client: SupabaseClient, room: string): RealtimeChannel {
   return client.channel(`salon-${room}`, {
