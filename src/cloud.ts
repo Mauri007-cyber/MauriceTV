@@ -124,7 +124,15 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
       handlers.onLive?.(true)
       handlers.onDebug?.(`P2P listo · ${panelId(room)}`)
     })
-    next.on('disconnected', () => next.reconnect())
+    // Reconnecting reuses the old token: if it expired the server answers
+    // invalid-key forever. Rebuild the peer instead, with a fresh token.
+    next.on('disconnected', () => {
+      handlers.onLive?.(false)
+      handlers.onDebug?.('P2P: caído, reintentando')
+      if (peer !== next) return
+      peer = null
+      next.destroy()
+    })
     next.on('connection', attach)
     next.on('error', (err) => {
       const type = (err as { type?: string }).type ?? 'error'
@@ -146,7 +154,13 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
       open()
       return
     }
-    if (peer.disconnected) peer.reconnect()
+    if (peer.disconnected) {
+      const dead = peer
+      peer = null
+      dead.destroy()
+      open()
+      return
+    }
     const now = Date.now()
     let lost = false
     for (const [conn, at] of conns) {
