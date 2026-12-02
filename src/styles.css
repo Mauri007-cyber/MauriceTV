@@ -460,6 +460,16 @@ select:focus {
   gap: 10px;
 }
 
+/* Barra de navegacion: cambia lo que se ve en el reproductor en el momento. */
+.player-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.player-nav input {
+  flex: 1;
+}
+
 .player-hint {
   margin-left: auto;
   font-size: 11px;
