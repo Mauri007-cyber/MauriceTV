@@ -220,16 +220,20 @@ export default function App() {
     }
   }, [config, room])
 
+  const activeApp = overlay?.kind === 'app' ? overlay.app : null
+
   // Official player, so play/pause from the remote reaches real playback.
+  // Depends on the app (stable identity), not on overlay, so reopening the same app
+  // from the remote does not restart playback.
   useEffect(() => {
     playerRef.current = null
-    if (overlay?.kind !== 'app') {
+    if (!activeApp) {
       setMedia('idle')
       return
     }
     const box = playerBox.current
     if (!box) return
-    const target = mediaTarget(overlay.app, embeds[overlay.app.id] ?? '')
+    const target = mediaTarget(activeApp, embeds[activeApp.id] ?? '')
     if (!target) {
       setMedia('idle')
       return
@@ -252,7 +256,7 @@ export default function App() {
       playerRef.current = null
       void pending.then((handle) => handle?.destroy())
     }
-  }, [announce, embeds, overlay])
+  }, [activeApp, announce, embeds])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

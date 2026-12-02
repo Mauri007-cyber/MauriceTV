@@ -140,7 +140,7 @@ async function youtubePlayer(
 ): Promise<PlayerHandle | null> {
   try {
     await load('https://www.youtube.com/iframe_api')
-    const api = await waitFor(() => globals.YT)
+    const api = await waitFor(() => (globals.YT?.Player ? globals.YT : undefined))
     if (!frame.isConnected) return null
 
     const state = { ready: false, playing: false, gone: false }
