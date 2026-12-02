@@ -1,0 +1,456 @@
+#!/usr/bin/env node
+// salon-kiosk: abre el navegador en kiosco en la pantalla de la tele, sirve el
+// panel y deja que el mando del movil conduzca la web de verdad (Netflix y
+// compania) por CDP: raton, teclas y scroll reales dentro de la pagina.
+//
+// Sin dependencias: solo Node 22+ (trae WebSocket global) y Edge o Chrome.
+//
+//   node server.mjs --tv-x 1920 --browser "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+//
+// Mensajes que manda el panel por /agent:
+//   {t:'open', url}  abre la web en una pestaña nueva y le pasa el control
+//   {t:'close'}      cierra esa pestaña y vuelve al panel
+//   {t:'move', dx, dy}
+//   {t:'click'}      {t:'key', v}      {t:'scroll', dy}
+// El agente contesta {t:'ready'} y {t:'state', open}.
+
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
+import { createReadStream } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { extname, join, resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const argv = process.argv.slice(2)
+const arg = (name, fallback) => {
+  const at = argv.indexOf(`--${name}`)
+  return at >= 0 && argv[at + 1] ? argv[at + 1] : fallback
+}
+
+const PORT = Number(arg('port', 8787))
+const CDP_PORT = Number(arg('cdp', 9222))
+const TV_X = Number(arg('tv-x', 0))
+const TV_Y = Number(arg('tv-y', 0))
+const DIST = resolve(arg('dist', join(here, '..', 'panel', 'dist')))
+const PROFILE = resolve(arg('profile', join(here, '.profile')))
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+}
+
+function pickBrowser() {
+  const custom = arg('browser', '')
+  if (custom) return custom
+  const candidates =
+    process.platform === 'win32'
+      ? [
+          'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+          'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+          'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+          'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        ]
+      : process.platform === 'darwin'
+        ? [
+            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          ]
+        : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
+  return candidates.find((path) => existsSync(path)) ?? ''
+}
+
+// --- servidor estatico del panel -------------------------------------------
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`)
+  if (url.pathname === '/health') {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ ok: true, cdp: Boolean(browserWs), app: Boolean(appTarget) }))
+    return
+  }
+  let file = join(DIST, decodeURIComponent(url.pathname))
+  if (!file.startsWith(DIST)) {
+    res.writeHead(403).end('no')
+    return
+  }
+  if (!existsSync(file) || url.pathname.endsWith('/')) file = join(DIST, 'index.html')
+  if (!existsSync(file)) {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end(`Falta el build del panel en ${DIST}\nEjecuta antes: cd ../panel && npm run build`)
+    return
+  }
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
+  createReadStream(file).pipe(res)
+})
+
+// --- WebSocket minimo (sin dependencias) -----------------------------------
+
+function acceptKey(key) {
+  return createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+}
+
+function frame(text) {
+  const body = Buffer.from(text)
+  const header =
+    body.length < 126
+      ? Buffer.from([0x81, body.length])
+      : body.length < 65536
+        ? Buffer.from([0x81, 126, body.length >> 8, body.length & 255])
+        : (() => {
+            const head = Buffer.alloc(10)
+            head[0] = 0x81
+            head[1] = 127
+            head.writeBigUInt64BE(BigInt(body.length), 2)
+            return head
+          })()
+  return Buffer.concat([header, body])
+}
+
+function readFrame(buffer) {
+  if (buffer.length < 2) return null
+  const opcode = buffer[0] & 0x0f
+  const masked = (buffer[1] & 0x80) !== 0
+  let length = buffer[1] & 0x7f
+  let offset = 2
+  if (length === 126) {
+    if (buffer.length < 4) return null
+    length = buffer.readUInt16BE(2)
+    offset = 4
+  } else if (length === 127) {
+    if (buffer.length < 10) return null
+    length = Number(buffer.readBigUInt64BE(2))
+    offset = 10
+  }
+  const maskAt = offset
+  if (masked) offset += 4
+  if (buffer.length < offset + length) return null
+  let payload = buffer.subarray(offset, offset + length)
+  if (masked) {
+    const mask = buffer.subarray(maskAt, maskAt + 4)
+    payload = Buffer.from(payload.map((byte, index) => byte ^ mask[index % 4]))
+  }
+  return { opcode, payload, size: offset + length }
+}
+
+const clients = []
+
+server.on('upgrade', (req, socket) => {
+  if (!req.url?.startsWith('/agent')) {
+    socket.destroy()
+    return
+  }
+  const key = req.headers['sec-websocket-key']
+  if (typeof key !== 'string') {
+    socket.destroy()
+    return
+  }
+  socket.write(
+    [
+      'HTTP/1.1 101 Switching Protocols',
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Accept: ${acceptKey(key)}`,
+      '',
+      '',
+    ].join('\r\n'),
+  )
+  const client = { socket, alive: true }
+  clients.push(client)
+  send(client, { t: 'ready', app: Boolean(appTarget) })
+  let pending = Buffer.alloc(0)
+  socket.on('data', (chunk) => {
+    pending = Buffer.concat([pending, chunk])
+    for (;;) {
+      const parsed = readFrame(pending)
+      if (!parsed) break
+      pending = pending.subarray(parsed.size)
+      if (parsed.opcode === 8) {
+        client.alive = false
+        socket.end()
+        return
+      }
+      if (parsed.opcode === 9) {
+        socket.write(Buffer.concat([Buffer.from([0x8a, parsed.payload.length]), parsed.payload]))
+        continue
+      }
+      if (parsed.opcode !== 1) continue
+      try {
+        void handle(JSON.parse(parsed.payload.toString('utf8')))
+      } catch {
+        /* mensaje roto: se ignora */
+      }
+    }
+  })
+  const drop = () => {
+    client.alive = false
+    const at = clients.indexOf(client)
+    if (at >= 0) clients.splice(at, 1)
+  }
+  socket.on('close', drop)
+  socket.on('error', drop)
+})
+
+function send(client, message) {
+  if (!client.alive) return
+  try {
+    client.socket.write(frame(JSON.stringify(message)))
+  } catch {
+    /* socket cerrado */
+  }
+}
+
+function broadcast(message) {
+  for (const client of [...clients]) send(client, message)
+}
+
+// --- cliente CDP -----------------------------------------------------------
+
+let browserWs = null
+let cdpId = 0
+const cdpPending = new Map()
+let panelTarget = ''
+let appTarget = ''
+let session = ''
+const point = { x: 0, y: 0 }
+let moveAt = 0
+
+function cdp(method, params = {}, useSession = true) {
+  if (!browserWs) return Promise.reject(new Error('sin CDP'))
+  const id = ++cdpId
+  const payload = { id, method, params }
+  if (useSession && session) payload.sessionId = session
+  browserWs.send(JSON.stringify(payload))
+  return new Promise((resolveCall, reject) => {
+    cdpPending.set(id, { resolveCall, reject })
+    setTimeout(() => {
+      if (!cdpPending.has(id)) return
+      cdpPending.delete(id)
+      reject(new Error(`CDP timeout ${method}`))
+    }, 8000)
+  })
+}
+
+async function connectCdp() {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      const info = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then((res) => res.json())
+      const socket = new WebSocket(info.webSocketDebuggerUrl)
+      await new Promise((resolveOpen, reject) => {
+        socket.addEventListener('open', resolveOpen, { once: true })
+        socket.addEventListener('error', reject, { once: true })
+      })
+      socket.addEventListener('message', (event) => {
+        const message = JSON.parse(String(event.data))
+        if (message.id && cdpPending.has(message.id)) {
+          const { resolveCall, reject } = cdpPending.get(message.id)
+          cdpPending.delete(message.id)
+          if (message.error) reject(new Error(message.error.message))
+          else resolveCall(message.result)
+        }
+      })
+      browserWs = socket
+      console.log(`CDP listo en :${CDP_PORT}`)
+      return
+    } catch {
+      await new Promise((r) => setTimeout(r, 500))
+    }
+  }
+  throw new Error(`no pude hablar con el navegador en :${CDP_PORT}`)
+}
+
+async function targets() {
+  const list = await cdp('Target.getTargets', {}, false)
+  return (list.targetInfos ?? []).filter((info) => info.type === 'page')
+}
+
+async function findPanel() {
+  const list = await targets()
+  const found = list.find((info) => info.url.startsWith(`http://127.0.0.1:${PORT}`))
+  if (found) panelTarget = found.targetId
+  return panelTarget
+}
+
+async function attach(targetId) {
+  const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true }, false)
+  session = sessionId
+  return sessionId
+}
+
+const CURSOR = (x, y) => `(() => {
+  let c = document.getElementById('__salon_cursor')
+  if (!c) {
+    c = document.createElement('div')
+    c.id = '__salon_cursor'
+    c.style.cssText = 'position:fixed;left:0;top:0;width:20px;height:20px;margin:0;padding:0;border-radius:50%;border:2px solid #5ee7ff;box-shadow:0 0 14px rgba(94,231,255,.8);background:rgba(94,231,255,.18);pointer-events:none;z-index:2147483647;transition:transform 40ms linear'
+    ;(document.body || document.documentElement).appendChild(c)
+  }
+  c.style.transform = 'translate(${Math.round(x) - 10}px, ${Math.round(y) - 10}px)'
+})()`
+
+async function paintCursor() {
+  try {
+    await cdp('Runtime.evaluate', { expression: CURSOR(point.x, point.y) })
+  } catch {
+    /* la pagina aun no tiene body */
+  }
+}
+
+async function openApp(url) {
+  await findPanel()
+  const { targetId } = await cdp('Target.createTarget', { url, background: false, newWindow: false }, false)
+  appTarget = targetId
+  await cdp('Target.activateTarget', { targetId }, false)
+  await attach(targetId)
+  // Deja que cargue antes de pintar el cursor y avisar.
+  await new Promise((r) => setTimeout(r, 900))
+  point.x = 400
+  point.y = 300
+  await paintCursor()
+  broadcast({ t: 'state', open: true })
+  console.log('app abierta', url)
+}
+
+async function closeApp() {
+  if (appTarget) {
+    try {
+      await cdp('Target.closeTarget', { targetId: appTarget }, false)
+    } catch {
+      /* ya cerrada */
+    }
+  }
+  appTarget = ''
+  session = ''
+  await findPanel()
+  if (panelTarget) {
+    try {
+      await cdp('Target.activateTarget', { targetId: panelTarget }, false)
+    } catch {
+      /* la pestaña del panel puede haberse cerrado */
+    }
+  }
+  broadcast({ t: 'state', open: false })
+}
+
+const KEYCODES = {
+  Enter: 13,
+  Backspace: 8,
+  Escape: 27,
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
+  Tab: 9,
+}
+
+async function pressKey(key) {
+  if (!appTarget || !session) return
+  const code = KEYCODES[key] ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0)
+  if (!code) return
+  const base = {
+    key,
+    code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+    windowsVirtualKeyCode: code,
+    nativeVirtualKeyCode: code,
+  }
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...base, text: key.length === 1 ? key : undefined })
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+}
+
+async function handle(message) {
+  if (message.t === 'open' && typeof message.url === 'string') {
+    await openApp(message.url)
+    return
+  }
+  if (message.t === 'close') {
+    await closeApp()
+    return
+  }
+  if (!appTarget || !session) return
+  if (message.t === 'move') {
+    point.x = Math.max(0, point.x + Number(message.dx || 0))
+    point.y = Math.max(0, point.y + Number(message.dy || 0))
+    const now = Date.now()
+    if (now - moveAt < 28) return
+    moveAt = now
+    await paintCursor()
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y, button: 'none' })
+    return
+  }
+  if (message.t === 'click') {
+    await paintCursor()
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y, button: 'none' })
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 })
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 })
+    return
+  }
+  if (message.t === 'scroll') {
+    await cdp('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x: point.x,
+      y: point.y,
+      deltaX: 0,
+      deltaY: Number(message.dy || 0),
+    })
+    return
+  }
+  if (message.t === 'key' && typeof message.v === 'string') {
+    await pressKey(message.v)
+  }
+}
+
+// --- arranque --------------------------------------------------------------
+
+// --no-browser se engancha a un navegador ya abierto con --remote-debugging-port
+// (util para probar el agente sin abrir la tele).
+const EXTERNAL = argv.includes('--no-browser')
+const browser = EXTERNAL ? 'externo' : pickBrowser()
+if (!EXTERNAL && !browser) {
+  console.error('No encuentro Edge ni Chrome. Pasa la ruta con --browser "C:\\...\\msedge.exe"')
+  process.exit(1)
+}
+mkdirSync(PROFILE, { recursive: true })
+
+server.listen(PORT, '127.0.0.1', async () => {
+  const panelUrl = `http://127.0.0.1:${PORT}/?kiosk=1`
+  console.log(`panel en ${panelUrl}`)
+  const args = [
+    `--user-data-dir=${PROFILE}`,
+    '--kiosk',
+    '--no-first-run',
+    '--no-default-browser-check',
+    `--remote-debugging-port=${CDP_PORT}`,
+    `--window-position=${TV_X},${TV_Y}`,
+    // La pestaña del panel sigue viva detras de Netflix: sin estos flags el
+    // navegador frena sus temporizadores y el mando pierde el enlace.
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+    '--autoplay-policy=no-user-gesture-required',
+    panelUrl,
+  ]
+  const child = EXTERNAL ? null : spawn(browser, args, { detached: false, stdio: 'ignore' })
+  child?.on('exit', (code) => {
+    console.log('navegador cerrado', code)
+    process.exit(0)
+  })
+  try {
+    await connectCdp()
+    await findPanel()
+    console.log(`panel detectado: ${panelTarget || 'aun cargando'}`)
+  } catch (error) {
+    console.error(String(error))
+  }
+})
+
+process.on('SIGINT', () => {
+  appTarget = ''
+  process.exit(0)
+})
