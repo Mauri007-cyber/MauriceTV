@@ -11,7 +11,7 @@
 //   {t:'open', url}  abre la web en una pestaña nueva y le pasa el control
 //   {t:'close'}      cierra esa pestaña y vuelve al panel
 //   {t:'move', dx, dy}
-//   {t:'click'}      {t:'key', v}      {t:'scroll', dy}
+//   {t:'click'}      {t:'key', v}      {t:'text', v}      {t:'scroll', dy}
 // El agente contesta {t:'ready'} y {t:'state', open}.
 
 import { spawn } from 'node:child_process'
@@ -47,6 +47,69 @@ const TYPES = {
   '.json': 'application/json',
 }
 
+// Pagina de comprobacion: se abre como una app mas del kiosco, asi que el
+// cursor, el clic y las teclas pasan por el mismo camino que en Netflix.
+const CHECK_PAGE = `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Comprobación del mando</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #04050c; color: #eef2f8; font-family: 'Segoe UI', system-ui, sans-serif; }
+  .wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; height: 100%; padding: 32px; box-sizing: border-box; align-content: start; }
+  .card { border: 1px solid rgba(255, 255, 255, .12); border-radius: 18px; padding: 22px; background: rgba(255, 255, 255, .03); }
+  h2 { margin: 0; font-size: 15px; letter-spacing: .18em; text-transform: uppercase; color: #5ee7ff; }
+  .n { font-size: 84px; font-weight: 700; line-height: 1; margin: 10px 0 6px; }
+  .lbl { color: #97a3b6; font-size: 14px; }
+  .wide { grid-column: 1 / -1; }
+  .last { font-size: 26px; min-height: 34px; }
+  .hint { color: #7a879c; font-size: 14px; line-height: 1.6; margin: 10px 0 0; }
+  input { width: 100%; margin-top: 14px; padding: 16px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .06); color: inherit; font-size: 22px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card"><h2>Cursor</h2><div class="n" id="moves">0</div><div class="lbl">movimientos</div></div>
+  <div class="card"><h2>Clic</h2><div class="n" id="clicks">0</div><div class="lbl">clics</div></div>
+  <div class="card"><h2>Teclas</h2><div class="n" id="keys">0</div><div class="lbl">teclas</div></div>
+  <div class="card"><h2>Texto</h2><div class="n" id="chars">0</div><div class="lbl">letras</div></div>
+  <div class="card wide">
+    <h2>Último evento</h2>
+    <div class="last" id="last">todavía nada</div>
+    <p class="hint">Mueve el puntero del móvil: el contador tiene que subir. Toca para hacer clic. Escribe abajo y envía desde el mando: las letras tienen que llegar. Si los cuatro números suben, la tele recibe el mando de verdad y Netflix también lo recibirá.</p>
+    <input id="field" placeholder="Pulsa aquí y escribe desde el mando" autocomplete="off">
+  </div>
+</div>
+<script>
+  var moves = 0, clicks = 0, keys = 0
+  var el = function (id) { return document.getElementById(id) }
+  var last = el('last')
+  var field = el('field')
+  function show(text) { last.textContent = text }
+  document.addEventListener('mousemove', function (event) {
+    moves++
+    el('moves').textContent = moves
+    show('cursor en ' + Math.round(event.clientX) + ', ' + Math.round(event.clientY))
+  }, true)
+  document.addEventListener('mousedown', function () {
+    clicks++
+    el('clicks').textContent = clicks
+    show('clic número ' + clicks)
+  }, true)
+  document.addEventListener('keydown', function (event) {
+    keys++
+    el('keys').textContent = keys
+    show('tecla ' + event.key)
+  }, true)
+  document.addEventListener('input', function (event) {
+    if (event.target !== field) return
+    el('chars').textContent = field.value.length
+    show('texto: ' + field.value)
+  }, true)
+</script>
+</body>
+</html>`
+
 function pickBrowser() {
   const custom = arg('browser', '')
   if (custom) return custom
@@ -74,6 +137,11 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ ok: true, cdp: Boolean(browserWs), app: Boolean(appTarget) }))
+    return
+  }
+  if (url.pathname === '/check') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end(CHECK_PAGE)
     return
   }
   let file = join(DIST, decodeURIComponent(url.pathname))
@@ -399,6 +467,11 @@ async function handle(message) {
       deltaX: 0,
       deltaY: Number(message.dy || 0),
     })
+    return
+  }
+  if (message.t === 'text' && typeof message.v === 'string') {
+    // insertText escribe en el campo que tenga el foco, como el teclado real.
+    await cdp('Input.insertText', { text: message.v })
     return
   }
   if (message.t === 'key' && typeof message.v === 'string') {
