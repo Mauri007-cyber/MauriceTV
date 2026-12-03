@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+
+PackageIdentifier: MauriceTV.MauriceTV
+PackageVersion: 1.1.13
+PackageLocale: es-ES
+Publisher: MauriceTV
+PublisherUrl: https://github.com/Mauri007-cyber/MauriceTV
+PublisherSupportUrl: https://github.com/Mauri007-cyber/MauriceTV/issues
+PackageName: MauriceTV
+PackageUrl: https://github.com/Mauri007-cyber/MauriceTV
+License: Propietaria (todos los derechos reservados)
+LicenseUrl: https://github.com/Mauri007-cyber/MauriceTV/blob/main/LICENSE
+Copyright: Copyright (c) 2026 Mauri (Mauri007-cyber)
+ShortDescription: Panel de television controlado desde el movil con un QR
+Description: |-
+  MauriceTV abre el navegador en modo kiosco en la pantalla de la tele y deja
+  controlarlo desde el movil: el panel muestra un QR, el movil lo escanea y
+  aparece un mando con touchpad, cruceta, teclado y apps (Netflix, YouTube,
+  Prime Video, Disney+, Max, Spotify, Twitch y Apple TV) que se abren dentro
+  del panel. Las ordenes van por PeerJS (WebRTC), sin cuentas ni servidor
+  propio. Se instala sin administrador, en el perfil del usuario.
+Tags:
+- television
+- remote-control
+- kiosk
+- qr
+- media-center
+- spanish
+ReleaseNotesUrl: https://github.com/Mauri007-cyber/MauriceTV/releases/tag/v1.1.13
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
