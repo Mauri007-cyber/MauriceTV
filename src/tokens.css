@@ -1,0 +1,19 @@
+/*
+ * Tokens del diseño nuevo: los mismos colores de siempre, pero con nombre
+ * propio para poder cambiar el diseño sin tocar el CSS que ya funciona.
+ * Solo declara variables: hasta que algo use --tv-*, la app se ve igual.
+ */
+:root {
+  --tv-bg: #04050c;
+  --tv-surface: #0d1526;
+  --tv-text: #eef2f8;
+  --tv-muted: #97a3b6;
+  --tv-border: rgba(255, 255, 255, 0.09);
+  --tv-primary: #5ee7ff;
+  --tv-plasma: #7b5cff;
+  --tv-pulse: #ff4fd8;
+  --tv-ok: #42ffb0;
+  --tv-radio: 20px;
+  --tv-curva: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --tv-cristal: rgba(255, 255, 255, 0.04);
+}
