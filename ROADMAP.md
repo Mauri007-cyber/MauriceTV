@@ -1,10 +1,10 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.19**. Los seis fixes de la revision, el Paso 6, los avisos de
-licencia, la firma de las actualizaciones, el volumen con OSD, las cabeceras CSP
-y olvidar mandos estan cerrados; el Paso 4 tiene la accion lista y espera tu
-primer PR.
-Lo que queda de los diez follow-ups es el orden de abajo.
+Estado: **1.1.20**. Los seis fixes de la revision, el Paso 6, los avisos de
+licencia, la firma de las actualizaciones, el volumen con OSD, las cabeceras CSP,
+olvidar mandos y el diseno nuevo detras del interruptor estan cerrados; el Paso 4
+tiene los manifiestos de la 1.1.20 y espera tu primer PR.
+Lo que queda de los diez follow-ups y lo de la 1.1.21 es el orden de abajo.
 
 ## Lo que ya quedo cerrado en 1.1.7
 - El QR no se esconde en teles pequenas y se ve desde el primer segundo (encima
@@ -17,7 +17,7 @@ Lo que queda de los diez follow-ups es el orden de abajo.
   lo dice (`sinMirar`) en vez de fingir que esta al dia.
 - `public/giro.html` del mando queda igual que el del repositorio.
 
-## Lo que se cerro despues (1.1.8 - 1.1.17)
+## Lo que se cerro despues (1.1.8 - 1.1.20)
 - 1.1.8: el QR se ve en teles pequenas y desde el primer segundo, el portable solo
   avisa con el enlace y Ajustes tiene "Buscar ahora".
 - 1.1.9: funciones puras en `kiosk/lib.mjs` con `node --test` y CI; el `.cmd` de la
@@ -56,6 +56,26 @@ Lo que queda de los diez follow-ups es el orden de abajo.
   el panel lleva CSP y Ajustes puede olvidar los mandos pidiendo confirmacion
   (rota la sala; el QR viejo deja de valer). Con el QR de Ajustes se pueden
   emparejar varios mandos aunque ya haya uno (cerrado S-04 y B-08).
+- 1.1.20: el diseno nuevo entra detras del interruptor "Probar el diseno" de
+  Ajustes, apagado por defecto: el nucleo y los tokens (`--tv-*`) en su hoja,
+  el inicio, Ajustes, el reproductor y el QR; la piel del mando viaja por el
+  canal (mensaje `skin`) y la pantalla de escanear va siempre con el diseno.
+  Sin el interruptor, el CSS de siempre sigue mandando. Twitch y Spotify
+  comprobados en el navegador; el `.pill` duplicado fuera.
+
+## Lo que queda para la 1.1.21
+- Probar el diseno en la tele de verdad (inicio, Ajustes y reproductor en 720p y
+  1080p) y decidir si el interruptor se queda apagado o pasa a encendido por
+  defecto.
+- Paso 3: elegir los tamanos de QR y confirmar el aspecto en 1366x768, 1080p y
+  4K (el QR no tapa tarjetas y se lee desde el sofa).
+- Paso 2: el giro en un movil de verdad (permiso, orientacion y saltos).
+- Paso 1: la actualizacion en el PC (bajar, cerrarse, instalar y volver sola).
+- Paso 4: mandar el primer PR de winget con la 1.1.20 (los manifiestos estan en
+  `winget/manifests/m/MauriceTV/MauriceTV/1.1.20`); desde la 1.1.21 los
+  siguientes los abre el job de la release con `WINGET_TOKEN`.
+- Paso 5: el selector de pantalla desde el mando.
+- Hardware: el foco con la cruceta en Ajustes y el OSD del volumen en la tele.
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay
@@ -85,7 +105,7 @@ Cubre: follow-up 3.
 
 ## Paso 4 - Reparto (winget) - accion lista, falta tu primer PR
 - Hecho: manifiestos en `winget/manifests/m/MauriceTV/MauriceTV/` para la 1.1.10,
-  la 1.1.11, la 1.1.12 y la 1.1.13 (`MauriceTV.MauriceTV`, `inno`, `Scope: user`,
+  la 1.1.11, la 1.1.12, la 1.1.13 y la 1.1.20 (`MauriceTV.MauriceTV`, `inno`, `Scope: user`,
   el ProductCode de Inno y el sha256 de cada setup), con los pasos del primer PR
   en `winget/README.md`. Los YAML estan validados; `winget validate` y el bot de
   verdad necesitan Windows y el PR.
@@ -95,8 +115,8 @@ Cubre: follow-up 3.
   dueno del repo. Mientras no haya una version en winget-pkgs lo dice y se salta
   (`::notice::`), asi que la release no se pone roja.
 - Tuyo: el **primer** PR a mano (fork + rama + PR a `microsoft/winget-pkgs` y
-  firmar el CLA). Recomendada la ultima version que hayas generado. Despues, los
-  siguientes los abre la accion sola.
+  firmar el CLA). Recomendada la 1.1.20, la de la release publicada. Despues,
+  los siguientes los abre la accion sola.
 - Ojo: en silencio el instalador abre MauriceTV al terminar (a proposito, para que
   la tele vuelva tras actualizar). Si al validador le chirria, la reapertura se
   condiciona a un parametro `/REABRIR` que solo pase el actualizador; hay que
