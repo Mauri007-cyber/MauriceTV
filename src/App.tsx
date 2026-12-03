@@ -6,6 +6,7 @@ import { mountPlayer } from './players'
 import type { MediaState, PlayerHandle } from './players'
 import { createKiosk } from './kiosk'
 import type { Kiosk } from './kiosk'
+import Core from './Core'
 import {
   newRoom,
   readRemoteBase,
@@ -74,6 +75,8 @@ export default function App() {
   const [diag, setDiag] = useState('P2P: arrancando')
   const [remotes, setRemotes] = useState(0)
   const [view, setView] = useState<View>('home')
+  // Prueba del diseno nuevo con ?diseno=1: sin el parametro se ve igual.
+  const [diseno] = useState(() => new URLSearchParams(location.search).get('diseno') === '1')
   const [focus, setFocus] = useState(0)
   // Con la cruceta se sube a la estrella de la tarjeta: asi se fija sin puntero.
   const [pinFocus, setPinFocus] = useState<number | null>(null)
@@ -1126,8 +1129,11 @@ export default function App() {
       )}
 
       {intro && (
-        <div className="intro" aria-hidden="true">
+        <div className={`intro${diseno ? ' intro--diseno' : ''}`} aria-hidden="true">
           <strong className="intro-word">MauriceTV</strong>
+          {diseno && (
+            <Core estado={live ? (remotes > 0 ? 'en-linea' : 'sin-mando') : 'conectando'} />
+          )}
           <span className="intro-line" />
         </div>
       )}

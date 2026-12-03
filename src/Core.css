@@ -110,6 +110,25 @@
   height: 16px;
 }
 
+/* Prueba del diseno en el intro (?diseno=1): misma entrada y mismo logo,
+   con el Nucleo detras; sin el parametro no se aplica nada. */
+.intro--diseno {
+  gap: 10px;
+}
+
+.intro--diseno .intro-word {
+  font-size: clamp(44px, 7vw, 104px);
+}
+
+.intro--diseno .nucleo {
+  width: min(220px, 26vh);
+  height: min(220px, 26vh);
+}
+
+.intro--diseno .intro-line {
+  width: min(34vw, 420px);
+}
+
 @keyframes nucleo-giro {
   to {
     transform: rotate(360deg);
