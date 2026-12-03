@@ -93,6 +93,46 @@ function pantallasWindows() {
   })
 }
 
+let vigia = null
+
+// Lo ultimo que sabe el kiosco de las pantallas: el diagnostico lo cuenta sin
+// abrir una consola.
+const estado = { pantallas: [], tele: null, ventana: null }
+
+function cerrarVigia() {
+  if (!vigia) return
+  try {
+    vigia.kill()
+  } catch {
+    /* ya cerrado */
+  }
+  vigia = null
+}
+
+// Diagnostico para probar en el PC: que monitores ve el kiosco y donde acaba la
+// ventana. Se pide en /diagnostico y el panel lo muestra en Ajustes.
+async function diagnosticoPantalla() {
+  let ventana = estado.ventana
+  try {
+    if (panelTarget) {
+      const { windowId, bounds } = await cdp('Browser.getWindowForTarget', { targetId: panelTarget }, false)
+      ventana = { ...bounds, windowId }
+      estado.ventana = ventana
+    }
+  } catch {
+    /* sin CDP se cuenta lo ultimo que se supo */
+  }
+  return {
+    plataforma: process.platform,
+    pantallas: estado.pantallas,
+    tele: estado.tele,
+    ventana,
+    vigilante: Boolean(vigia),
+    cdp: Boolean(browserWs),
+    panel: Boolean(panelTarget),
+  }
+}
+
 // Mueve la ventana del kiosco a la pantalla de la tele por CDP: primero en
 // normal sobre la tele y despues a pantalla completa, que es lo que hace que el
 // navegador cambie de monitor en vez de quedarse en el principal.
@@ -102,6 +142,7 @@ async function ponerEnLaTele(tele) {
     if (!panelTarget) await findPanel()
     if (!panelTarget) return
     const { windowId, bounds } = await cdp('Browser.getWindowForTarget', { targetId: panelTarget }, false)
+    estado.ventana = { ...bounds, windowId }
     const dentro =
       bounds.left >= tele.x - 2 &&
       bounds.top >= tele.y - 2 &&
@@ -123,6 +164,14 @@ async function ponerEnLaTele(tele) {
       false,
     )
     await cdp('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } }, false)
+    estado.ventana = {
+      windowId,
+      windowState: 'fullscreen',
+      left: tele.x,
+      top: tele.y,
+      width: tele.ancho,
+      height: tele.alto,
+    }
     console.log(`kiosco en la pantalla ${tele.x},${tele.y} (${tele.ancho}x${tele.alto})`)
   } catch (error) {
     console.error('no pude poner el kiosco en la tele:', String(error))
@@ -132,7 +181,7 @@ async function ponerEnLaTele(tele) {
 // Vigila si se conecta o se quita el HDMI con MauriceTV ya abierto: cuando
 // cambian las pantallas, se lleva el kiosco a la tele sin reiniciar nada.
 function vigilarPantallas() {
-  if (process.platform !== 'win32' || EXTERNAL) return
+  if (process.platform !== 'win32' || EXTERNAL || vigia) return
   const script = [
     'Add-Type -AssemblyName System.Windows.Forms',
     '$antes = ""',
@@ -146,17 +195,25 @@ function vigilarPantallas() {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'ignore'],
   })
+  vigia = child
   let pendiente = ''
   child.stdout.on('data', (trozo) => {
     pendiente += trozo
     const lineas = pendiente.split(/\r?\n/)
     pendiente = lineas.pop() ?? ''
     for (const linea of lineas) {
-      const tele = elegirPantalla(leerPantallas(linea.replace(/;/g, '\n')))
-      if (tele) void ponerEnLaTele(tele)
+      const pantallas = leerPantallas(linea.replace(/;/g, '\n'))
+      const tele = elegirPantalla(pantallas)
+      if (!tele) continue
+      estado.pantallas = pantallas
+      estado.tele = tele
+      void ponerEnLaTele(tele)
     }
   })
   child.on('error', () => {})
+  child.on('exit', () => {
+    if (vigia === child) vigia = null
+  })
 }
 
 const TYPES = {
@@ -267,6 +324,14 @@ const server = createServer(async (req, res) => {
     res.end(CHECK_PAGE)
     return
   }
+  if (url.pathname === '/diagnostico') {
+    void diagnosticoPantalla().then((datos) => {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(JSON.stringify(datos, null, 2))
+    })
+    return
+  }
+
   let file = join(DIST, decodeURIComponent(url.pathname))
   if (!file.startsWith(DIST)) {
     res.writeHead(403).end('no')
@@ -488,10 +553,21 @@ const CURSOR = (x, y) => `(() => {
   if (!c) {
     c = document.createElement('div')
     c.id = '__salon_cursor'
-    c.style.cssText = 'position:fixed;left:0;top:0;width:20px;height:20px;margin:0;padding:0;border-radius:50%;border:2px solid #5ee7ff;box-shadow:0 0 14px rgba(94,231,255,.8);background:rgba(94,231,255,.18);pointer-events:none;z-index:2147483647;transition:transform 40ms linear'
+    c.style.cssText = 'position:fixed;left:0;top:0;width:20px;height:20px;margin:0;padding:0;border-radius:50%;border:2px solid #5ee7ff;box-shadow:0 0 14px rgba(94,231,255,.8);background:rgba(94,231,255,.18);pointer-events:none;z-index:2147483647;transition:transform 40ms linear, opacity 240ms ease'
     ;(document.body || document.documentElement).appendChild(c)
   }
-  c.style.transform = 'translate(${Math.round(x) - 10}px, ${Math.round(y) - 10}px)'
+  // El puntero dibujado se queda dentro de la pantalla aunque el raton real
+  // siga hacia un lado: fuera de la vista no sirve de nada.
+  const left = Math.min(Math.max(${Math.round(x)} - 10, 0), Math.max(0, window.innerWidth - 20))
+  const top = Math.min(Math.max(${Math.round(y)} - 10, 0), Math.max(0, window.innerHeight - 20))
+  c.style.transform = 'translate(' + left + 'px, ' + top + 'px)'
+  c.style.opacity = '1'
+  // Sin usar el mando, el circulo se va: encima del contenido molesta.
+  clearTimeout(window.__salon_cursor_hide)
+  window.__salon_cursor_hide = setTimeout(() => {
+    const punto = document.getElementById('__salon_cursor')
+    if (punto) punto.style.opacity = '0'
+  }, 2200)
 })()`
 
 async function paintCursor() {
@@ -626,19 +702,18 @@ async function volume(direction) {
   const code = VOLUME_KEYS[direction]
   if (!code) return
   if (process.platform === 'win32') {
-    // En Windows el volumen es del sistema: se manda la tecla multimedia real.
-    const key =
-      direction === 'up' ? '{VOLUME_UP}' : direction === 'down' ? '{VOLUME_DOWN}' : '{VOLUME_MUTE}'
+    // En Windows el volumen es del sistema. WScript.Shell no manda las teclas
+    // multimedia (no hacen nada): se pulsan con keybd_event de user32, que si
+    // llega al volumen aunque el kiosco tenga el foco.
+    const script = [
+      'Add-Type -Namespace MTV -Name Teclas -MemberDefinition \'[DllImport("user32.dll")] public static extern void keybd_event(byte tecla, byte scan, uint flags, System.UIntPtr extra);\'',
+      `[MTV.Teclas]::keybd_event(${code}, 0, 0, [UIntPtr]::Zero)`,
+      'Start-Sleep -Milliseconds 30',
+      `[MTV.Teclas]::keybd_event(${code}, 0, 2, [UIntPtr]::Zero)`,
+    ].join('; ')
     spawn(
       'powershell',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-WindowStyle',
-        'Hidden',
-        '-Command',
-        `$w = New-Object -ComObject WScript.Shell; $w.SendKeys('${key}')`,
-      ],
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
       { stdio: 'ignore', windowsHide: true },
     )
     return
@@ -733,6 +808,8 @@ server.listen(PORT, '127.0.0.1', async () => {
   // Windows sabe donde esta cada monitor: asi el kiosco abre ya en la tele.
   const pantallas = EXTERNAL ? [] : await pantallasWindows()
   const tele = elegirPantalla(pantallas) ?? { x: TV_X, y: TV_Y, ancho: 0, alto: 0 }
+  estado.pantallas = pantallas
+  estado.tele = tele
   const args = [
     `--user-data-dir=${PROFILE}`,
     '--kiosk',
@@ -752,6 +829,7 @@ server.listen(PORT, '127.0.0.1', async () => {
   const child = EXTERNAL ? null : spawn(browser, args, { detached: false, stdio: 'ignore' })
   child?.on('exit', (code) => {
     console.log('navegador cerrado', code)
+    cerrarVigia()
     process.exit(0)
   })
   try {
@@ -766,6 +844,12 @@ server.listen(PORT, '127.0.0.1', async () => {
 })
 
 process.on('SIGINT', () => {
+  cerrarVigia()
   appTarget = ''
   process.exit(0)
 })
+
+// Al cerrar MauriceTV no se queda ningun PowerShell de mas mirando pantallas.
+process.on('SIGTERM', cerrarVigia)
+process.on('SIGBREAK', cerrarVigia)
+process.on('exit', cerrarVigia)
