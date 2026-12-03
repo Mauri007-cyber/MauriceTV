@@ -1,0 +1,25 @@
+MauriceTV
+Copyright (c) 2026 Mauri (Mauri007-cyber). Todos los derechos reservados.
+
+Este repositorio se publica para que se pueda leer y para que cualquiera pueda
+instalar la aplicacion tal cual. NO se concede ninguna licencia sobre el codigo:
+sin un permiso escrito del autor no se permite copiar, pegar, modificar,
+publicar, distribuir ni reutilizar el codigo (ni partes de el, ni el diseno) en
+otros proyectos, ni venderlo.
+
+Se puede:
+  - instalar y usar la aplicacion (el .exe o el zip portable) tal como se
+    publica en las releases;
+  - enlazar a este repositorio y a sus releases.
+
+Las librerias de terceros que van dentro (Node.js, React, Vite, PeerJS, qrcode,
+three.js y demas) mantienen sus propias licencias; se pueden consultar en
+package.json y en la documentacion de cada una.
+
+--------------------------------------------------------------------------------
+
+All rights reserved. This source is published for reading and for installing the
+app as-is. No permission is granted to copy, modify, publish, distribute or
+reuse this code, in whole or in part, or its design, without the author's prior
+written permission. Third-party libraries bundled with the app keep their own
+licenses.

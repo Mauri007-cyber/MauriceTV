@@ -41,7 +41,8 @@ Space Grotesk y JetBrains Mono, servidas por Google Fonts: SIL Open Font License
 Cada texto completo está en `node_modules/<paquete>/LICENSE*` después de
 `npm install`, o en la ficha del paquete en npm/GitHub.
 
-Aviso honesto: las licencias MIT y Apache piden incluir su aviso de copyright al
-distribuir el binario, y hoy el instalador no lleva esos textos dentro. Si te
-importa la formalidad, se pueden meter como ficheros de avisos en el `.iss`; dímelo
-y lo hago.
+Las licencias MIT y Apache piden incluir su aviso de copyright al distribuir el
+binario, así que el instalador ya los lleva dentro: `AVISOS.txt` (con los textos
+completos de las dependencias de producción y el `LICENSE` de Node) y `LICENSE.txt`
+(la licencia de MauriceTV) van en la carpeta de instalación. Los genera
+`kiosk/avisos.mjs` en cada release, y falla si a algún paquete le falta su licencia.

@@ -48,10 +48,19 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force stage | Out-Null
           Copy-Item kiosk/server.mjs, kiosk/lib.mjs, kiosk/MauriceTV.vbs, kiosk/tv.txt, kiosk/README.md stage/
+          Copy-Item LICENSE stage/LICENSE.txt
           Copy-Item dist stage/dist -Recurse
           Copy-Item (Get-Command node).Source stage/node.exe
           Set-Content -Path stage/version.txt -Value "${{ steps.version.outputs.value }}" -NoNewline
           Get-ChildItem stage | Select-Object Name, Length
+
+      # Avisos de licencias (MIT/Apache) de lo que va dentro: los pide la propia
+      # licencia al distribuir el binario. El script falla si falta alguna.
+      - name: Avisos de licencias
+        shell: pwsh
+        run: |
+          node kiosk/avisos.mjs stage/AVISOS.txt
+          Get-Content stage/AVISOS.txt -TotalCount 8
 
       - name: Instalador (Inno Setup)
         shell: pwsh
