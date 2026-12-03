@@ -29,10 +29,7 @@ server.on('upgrade', (req, socket) => {
   )
   const send = (obj) => {
     const body = Buffer.from(JSON.stringify(obj))
-    const head =
-      body.length < 126
-        ? Buffer.from([0x81, body.length])
-        : Buffer.from([0x81, 126, body.length >> 8, body.length & 255])
+    const head = body.length < 126 ? Buffer.from([0x81, body.length]) : Buffer.from([0x81, 126, body.length >> 8, body.length & 255])
     socket.write(Buffer.concat([head, body]))
   }
   let pending = Buffer.alloc(0)
@@ -57,13 +54,7 @@ server.on('upgrade', (req, socket) => {
       log.push({ method: message.method, params: message.params })
 
       if (message.method === 'Target.getTargets') {
-        const infos = [
-          {
-            targetId: 'panel',
-            type: 'page',
-            url: `http://127.0.0.1:${process.env.MOCK_PANEL_PORT ?? 8787}/?kiosk=1`,
-          },
-        ]
+        const infos = [{ targetId: 'panel', type: 'page', url: `http://127.0.0.1:${process.env.MOCK_PANEL_PORT ?? 8787}/?kiosk=1` }]
         if (appUrl) infos.push({ targetId: 'app', type: 'page', url: appUrl })
         send({ id: message.id, result: { targetInfos: infos } })
       } else if (message.method === 'Target.createTarget') {

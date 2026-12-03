@@ -65,6 +65,15 @@ mandar clics, teclas ni texto.
 La pestaña del panel sigue viva detrás con `--disable-background-timer-throttling`,
 así que el enlace con el móvil no se cae mientras navegas.
 
+## Actualizaciones firmadas
+
+La release trae `SHA256SUMS` y su firma Ed25519 (`SHA256SUMS.sig`). Antes de
+escribir o lanzar el setup, el kiosco comprueba la firma y el sha256 del
+fichero: si no cuadra, no instala nada y el fallo se ve en `/version` y Ajustes.
+La clave privada no está en el repo: vive solo en el secreto `UPDATES_KEY` de
+Actions (el workflow `release.yml` firma con ella; sin el secreto, la release
+falla en vez de publicarse sin firma).
+
 ## Límites conocidos
 
 - **720p en Chrome** con Netflix; con **Edge en Windows llega a 1080p**. El DRM

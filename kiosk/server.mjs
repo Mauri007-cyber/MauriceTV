@@ -24,7 +24,15 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { extname, isAbsolute, join, relative, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { elegirPantalla, leerPantallas, masNueva, permitirMando } from './lib.mjs'
+import {
+  elegirPantalla,
+  firmaVale,
+  hashEnSumas,
+  leerPantallas,
+  masNueva,
+  permitirMando,
+  sha256Hex,
+} from './lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const argv = process.argv.slice(2)
@@ -312,6 +320,12 @@ let navegador = null
 // no se instala sola (solo avisa con el enlace).
 const PORTABLE = !existsSync(join(here, 'instalado.txt'))
 const ULTIMA_URL = 'https://api.github.com/repos/Mauri007-cyber/MauriceTV/releases/latest'
+// Clave publica (Ed25519) de la firma de las actualizaciones: la privada solo
+// vive en el secreto UPDATES_KEY de Actions. Si un setup no la valida, no se
+// instala (ni se escribe): el fallo se ve en /version y Ajustes.
+const CLAVE_PUBLICA = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAihI6cMEFs8/JYcXe205PaykeiF4PAspIB/5KFKITDPs=
+-----END PUBLIC KEY-----`
 
 // La API sin token da 60 consultas por hora por IP: se guarda el resultado
 // 6 h y, si la consulta falla, se reintenta antes (5 min) pero se avisa en vez
@@ -333,9 +347,16 @@ async function ultimaVersion(fuerza = false) {
     const release = await respuesta.json()
     const version = String(release.tag_name ?? '').replace(/^v/, '')
     const setup = (release.assets ?? []).find((asset) => /setup\.exe$/.test(asset.name))
+    const sumas = (release.assets ?? []).find((asset) => asset.name === 'SHA256SUMS')
+    const firma = (release.assets ?? []).find((asset) => asset.name === 'SHA256SUMS.sig')
     if (!version || !setup) throw new Error('la release no trae instalador')
     cacheVersion.cuando = Date.now()
-    cacheVersion.datos = { version, url: setup.browser_download_url }
+    cacheVersion.datos = {
+      version,
+      url: setup.browser_download_url,
+      sumas: sumas?.browser_download_url ?? null,
+      firma: firma?.browser_download_url ?? null,
+    }
     cacheVersion.fallo = false
     return cacheVersion.datos
   } catch (error) {
@@ -412,7 +433,7 @@ async function lanzarConReintento(lanzador, destino) {
 // Se instala solo (Inno silencioso): se baja el setup, se lanza sin ventanas y
 // el kiosco se cierra para que el instalador pueda pisar node.exe. El propio
 // instalador vuelve a abrir MauriceTV al acabar ([Run] con Check: WizardSilent).
-async function instalar(url, version) {
+async function instalar(url, version, sumasUrl, firmaUrl) {
   if (PORTABLE) {
     console.log('portable: no me instalo sola; hay una version nueva para bajar a mano')
     return false
@@ -421,6 +442,43 @@ async function instalar(url, version) {
   const respuesta = await fetch(url, { signal: AbortSignal.timeout(180000) })
   if (!respuesta.ok) return false
   const datos = Buffer.from(await respuesta.arrayBuffer())
+  // Sin SHA256SUMS y SHA256SUMS.sig validos no se instala nada: si alguien
+  // cambia el setup de la release, la firma no cuadra y el kiosco no lo abre.
+  if (!sumasUrl || !firmaUrl) {
+    estado.actualizacion = { mensaje: 'la release no trae firma', version, cuando: Date.now() }
+    console.error('la release no trae firma; no instalo')
+    return false
+  }
+  let sumas, firma
+  try {
+    const [rSumas, rFirma] = await Promise.all([
+      fetch(sumasUrl, { signal: AbortSignal.timeout(30000) }),
+      fetch(firmaUrl, { signal: AbortSignal.timeout(30000) }),
+    ])
+    if (!rSumas.ok || !rFirma.ok) throw new Error(`GitHub ${rSumas.status}/${rFirma.status}`)
+    sumas = Buffer.from(await rSumas.arrayBuffer())
+    firma = Buffer.from(await rFirma.arrayBuffer())
+  } catch (error) {
+    estado.actualizacion = {
+      mensaje: `no pude bajar la firma: ${String(error)}`,
+      version,
+      cuando: Date.now(),
+    }
+    console.error('no pude bajar la firma:', String(error))
+    return false
+  }
+  if (!firmaVale(sumas, firma, CLAVE_PUBLICA)) {
+    estado.actualizacion = { mensaje: 'la firma de la actualizacion no vale', version, cuando: Date.now() }
+    console.error('la firma de la actualizacion no vale')
+    return false
+  }
+  const nombre = String(url).split('/').pop()
+  const esperado = hashEnSumas(sumas, nombre)
+  if (!esperado || esperado !== sha256Hex(datos)) {
+    estado.actualizacion = { mensaje: 'el sha256 del setup no coincide', version, cuando: Date.now() }
+    console.error('el sha256 del setup no coincide')
+    return false
+  }
   // Si el antivirus tiene el setup cogido, escribir lanzaba y se llevaba por
   // delante el kiosco: se apunta el fallo y se queda vivo.
   try {
@@ -475,7 +533,7 @@ async function buscarActualizacion() {
   const ultima = await ultimaVersion()
   if (!ultima || !masNueva(ultima.version, VERSION)) return
   console.log(`hay ${ultima.version} (instalada ${VERSION})`)
-  await instalar(ultima.url, ultima.version)
+  await instalar(ultima.url, ultima.version, ultima.sumas, ultima.firma)
 }
 
 // --- servidor estatico del panel -------------------------------------------
@@ -549,7 +607,11 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === '/actualizar' && req.method === 'POST') {
     const ultima = await ultimaVersion(true)
-    const hecha = Boolean(ultima && masNueva(ultima.version, VERSION) && (await instalar(ultima.url, ultima.version)))
+    const hecha = Boolean(
+      ultima &&
+        masNueva(ultima.version, VERSION) &&
+        (await instalar(ultima.url, ultima.version, ultima.sumas, ultima.firma)),
+    )
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ ok: hecha, version: ultima?.version ?? null, portable: PORTABLE, url: ultima?.url ?? null }))
     return

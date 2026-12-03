@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { elegirPantalla, leerPantallas, masNueva, permitirMando } from '../lib.mjs'
+import { generateKeyPairSync, sign } from 'node:crypto'
+import {
+  elegirPantalla,
+  firmaVale,
+  hashEnSumas,
+  leerPantallas,
+  masNueva,
+  permitirMando,
+  sha256Hex,
+} from '../lib.mjs'
 
 test('leerPantallas entiende la salida de PowerShell', () => {
   const pantallas = leerPantallas('0,0,1920,1080,1\r\n1920,0,1366,768,0\r\n')
@@ -66,6 +75,23 @@ test('permitirMando: solo el panel con Host, Origin y cookie de este PC', () => 
   assert.equal(permitirMando({ ...bien, cookie: 'mtv=otro' }, opciones), false)
   // Un cliente que no es un navegador no manda Origin, pero si la cookie.
   assert.equal(permitirMando({ ...bien, origin: undefined }, opciones), true)
+})
+
+test('firma del setup: la release se comprueba antes de instalar', () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+  const sumas = Buffer.from('abc123  MauriceTV-1.1.18-setup.exe\n', 'utf8')
+  const firma = sign(null, sumas, privateKey)
+  assert.equal(firmaVale(sumas, firma, publicKey), true)
+  // Un setup cambiado (o una lista de sumas cambiada) ya no vale.
+  assert.equal(firmaVale(Buffer.from('abc123  otro.exe\n', 'utf8'), firma, publicKey), false)
+  assert.equal(firmaVale(sumas, Buffer.from('firma falsa'), publicKey), false)
+  // El sha256 de SHA256SUMS se saca por nombre de fichero.
+  assert.equal(hashEnSumas(sumas, 'MauriceTV-1.1.18-setup.exe'), 'abc123')
+  assert.equal(hashEnSumas(sumas, 'MauriceTV-1.1.17-setup.exe'), null)
+  assert.equal(hashEnSumas('abc123 *con-asterisco.exe\n', 'con-asterisco.exe'), 'abc123')
+  assert.equal(hashEnSumas('', 'lo-que-sea.exe'), null)
+  // Y el sha256 del setup descargado es el que se compara.
+  assert.match(sha256Hex(Buffer.from('hola')), /^[0-9a-f]{64}$/)
 })
 
 test('masNueva compara numero a numero (1.1.10 es mas nueva que 1.1.9)', () => {

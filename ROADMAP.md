@@ -1,7 +1,8 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.17**. Los seis fixes de la revision, el Paso 6 y los avisos de
-licencia estan cerrados; el Paso 4 tiene la accion lista y espera tu primer PR.
+Estado: **1.1.18**. Los seis fixes de la revision, el Paso 6, los avisos de
+licencia y la firma de las actualizaciones estan cerrados; el Paso 4 tiene la
+accion lista y espera tu primer PR.
 Lo que queda de los diez follow-ups es el orden de abajo.
 
 ## Lo que ya quedo cerrado en 1.1.7
@@ -47,6 +48,10 @@ Lo que queda de los diez follow-ups es el orden de abajo.
   y un `--dist` temporal: 403 sin cookie/Origin y 101 con ellos); el panel se
   recarga una vez si el WebSocket falla cuatro veces seguidas; cerrar la pestana
   por fuera avisa al panel y «Atrás» vuelve una pagina en la web.
+- 1.1.18: la release firma el setup (Ed25519: `SHA256SUMS` y `SHA256SUMS.sig`)
+  y el kiosco comprueba la firma y el sha256 antes de escribir ni lanzar nada;
+  la clave privada vive en el secreto `UPDATES_KEY`. Falta emparejar varios
+  mandos (S-04).
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay

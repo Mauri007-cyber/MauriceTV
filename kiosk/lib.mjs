@@ -2,6 +2,37 @@
 // poder probarlas con `node --test` (kiosk/test) y que un fallo salga en CI en
 // vez de en la tele.
 
+import { createHash, verify } from 'node:crypto'
+
+// --- firma de las actualizaciones ------------------------------------------
+
+// sha256 del setup descargado, en hex, para compararlo con SHA256SUMS.
+export function sha256Hex(datos) {
+  return createHash('sha256').update(datos).digest('hex')
+}
+
+// SHA256SUMS: una linea por fichero, "hash  nombre" (o "hash *nombre").
+export function hashEnSumas(sumas, nombre) {
+  for (const linea of String(sumas).split(/\r?\n/)) {
+    const limpia = linea.trim()
+    if (!limpia) continue
+    const partes = limpia.split(/\s+/)
+    if (partes.length < 2) continue
+    const fichero = partes.slice(1).join(' ').replace(/^\*/, '')
+    if (fichero === nombre) return partes[0].toLowerCase()
+  }
+  return null
+}
+
+// Firma Ed25519 de SHA256SUMS con la clave publica que lleva el kiosco.
+export function firmaVale(sumas, firma, publica) {
+  try {
+    return verify(null, Buffer.from(sumas), publica, Buffer.from(firma))
+  } catch {
+    return false
+  }
+}
+
 // Salida de PowerShell: una linea por monitor "x,y,ancho,alto,principal".
 export function leerPantallas(texto) {
   return String(texto || '')

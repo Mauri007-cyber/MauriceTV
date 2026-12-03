@@ -86,6 +86,22 @@ jobs:
           Compress-Archive -Path stage\* -DestinationPath "out/MauriceTV-${{ steps.version.outputs.value }}-portable.zip" -Force
           Get-ChildItem out
 
+      # Firma Ed25519 del SHA256SUMS: el kiosco no instala un setup que no
+      # valide con la clave publica que lleva dentro. La privada solo vive en
+      # el secreto UPDATES_KEY; sin el, la release falla (no se publica una
+      # actualizacion sin firma).
+      - name: Firmar la actualizacion
+        shell: pwsh
+        env:
+          UPDATES_KEY: ${{ secrets.UPDATES_KEY }}
+        run: |
+          if (-not $env:UPDATES_KEY) { throw "Falta el secreto UPDATES_KEY" }
+          $clave = Join-Path $env:RUNNER_TEMP "clave.pem"
+          Set-Content -Path $clave -Value $env:UPDATES_KEY -NoNewline
+          node kiosk/firmar.mjs $clave out
+          Remove-Item $clave -Force
+          Get-ChildItem out
+
       - name: Guardar como artifact
         uses: actions/upload-artifact@v4
         with:

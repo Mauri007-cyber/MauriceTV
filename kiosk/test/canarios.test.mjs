@@ -108,6 +108,19 @@ test('el .cmd reintenta el setup si start falla (antivirus)', () => {
   assert.ok(veces.length >= 2, 'el .cmd solo lanza el setup una vez')
 })
 
+test('la actualizacion se verifica antes de escribir y lanzar', () => {
+  // Sin SHA256SUMS y SHA256SUMS.sig validos no se escribe ni se abre nada.
+  assert.match(servidor, /const CLAVE_PUBLICA = /)
+  assert.match(servidor, /firmaVale\(sumas, firma, CLAVE_PUBLICA\)/)
+  assert.match(servidor, /hashEnSumas\(sumas, nombre\)/)
+  assert.match(servidor, /sha256Hex\(datos\)/)
+  assert.match(servidor, /la release no trae firma/)
+  // La firma y el sha256 se comprueban ANTES de escribir el setup.
+  const firma = servidor.indexOf('if (!firmaVale(sumas, firma, CLAVE_PUBLICA))')
+  const escribir = servidor.indexOf('writeFileSync(destino, datos)')
+  assert.ok(firma > 0 && escribir > firma, 'se escribe sin comprobar la firma')
+})
+
 test('si no se puede escribir el setup o el .cmd, el kiosco sigue vivo', () => {
   // Si el antivirus tiene el archivo cogido, writeFileSync lanzaba y se
   // llevaba por delante el kiosco entero.
