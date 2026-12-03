@@ -43,6 +43,7 @@ Cada texto completo está en `node_modules/<paquete>/LICENSE*` después de
 
 Las licencias MIT y Apache piden incluir su aviso de copyright al distribuir el
 binario, así que el instalador ya los lleva dentro: `AVISOS.txt` (con los textos
-completos de las dependencias de producción y el `LICENSE` de Node) y `LICENSE.txt`
-(la licencia de MauriceTV) van en la carpeta de instalación. Los genera
-`kiosk/avisos.mjs` en cada release, y falla si a algún paquete le falta su licencia.
+completos de las librerías que de verdad van en el bundle, sacadas del sourcemap
+del build, más el `LICENSE` de Node) y `LICENSE.txt` (la licencia de MauriceTV)
+van en la carpeta de instalación. Los genera `kiosk/avisos.mjs` en cada release, y
+falla si a algún paquete le falta su licencia.
