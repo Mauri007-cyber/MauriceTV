@@ -19,6 +19,7 @@ jobs:
         run: |
           node --check kiosk/server.mjs
           node --check kiosk/lib.mjs
+          node --check kiosk/avisos.mjs
       - name: Pruebas del kiosco
         run: node --test kiosk/test/*.test.mjs
 

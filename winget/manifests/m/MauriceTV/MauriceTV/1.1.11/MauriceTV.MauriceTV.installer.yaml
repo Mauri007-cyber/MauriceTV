@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: MauriceTV.MauriceTV
+PackageVersion: 1.1.11
+InstallerLocale: es-ES
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.0.0
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+ProductCode: '{7C1E4B36-2A5D-4C8E-9F31-6D0A2B5E7C11}_is1'
+ReleaseDate: 2026-12-03
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Mauri007-cyber/MauriceTV/releases/download/v1.1.11/MauriceTV-1.1.11-setup.exe
+  InstallerSha256: 94C150B63287C459BB05305E0FCDADC8FC5354C3A114717E9C06641989C935D8
+  AppsAndFeaturesEntries:
+  - DisplayName: MauriceTV
+    Publisher: MauriceTV
+    DisplayVersion: 1.1.11
+    ProductCode: '{7C1E4B36-2A5D-4C8E-9F31-6D0A2B5E7C11}_is1'
+    InstallerType: inno
+ManifestType: installer
+ManifestVersion: 1.10.0
