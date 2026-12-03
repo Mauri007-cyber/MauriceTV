@@ -577,11 +577,27 @@ select:focus {
   }
 }
 
-/* En pantallas donde el QR flotante se montaria encima de la ultima tarjeta,
-   se esconde: el mismo QR sigue en Ajustes. */
+/* Antes el QR se escondia en pantallas de menos de 1500x820 px y por eso no
+   salia en muchas teles (1366x768, ventana no maximizada...). Sin mando es la
+   unica forma de emparejar, asi que ahora se hace compacto y la cuadricula
+   deja hueco abajo para no tapar la ultima tarjeta. */
 @media (max-width: 1500px), (max-height: 820px) {
   .pair {
+    right: 16px;
+    bottom: 16px;
+    max-width: 250px;
+    gap: 10px;
+    padding: 8px;
+  }
+  .pair img {
+    width: 104px;
+    height: 104px;
+  }
+  .pair code {
     display: none;
+  }
+  .wrap {
+    padding-bottom: 150px;
   }
 }
 

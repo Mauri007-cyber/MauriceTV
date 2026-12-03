@@ -86,10 +86,6 @@ export default function App() {
   // Con el kiosco de la tele delante, la web real ocupa la pantalla y el panel
   // se queda detras: mientras tanto el mando conduce esa web, no el panel.
   const [kioskOpen, setKioskOpen] = useState(false)
-  // Sin tocar el mando en un minuto, el QR vuelve: al encender la tele tiene
-  // que estar siempre, aunque el movil siguiera con la pagina abierta.
-  const [quiet, setQuiet] = useState(true)
-  const lastCommand = useRef(0)
   // Monitores que ve el kiosco y donde dejo la ventana, para probar en el PC.
   const [pantalla, setPantalla] = useState<string | null>(null)
 
@@ -368,17 +364,8 @@ export default function App() {
       .catch(() => setQr(null))
   }, [room, remoteBase])
 
-  // Un mando que no manda nada no cuenta: asi el QR vuelve solo.
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setQuiet(Date.now() - lastCommand.current > 60_000)
-    }, 5000)
-    return () => window.clearInterval(timer)
-  }, [])
-
   const handle = useCallback(
     (command: Command) => {
-      lastCommand.current = Date.now()
       if (command.k === 'app') {
         const app = appById(command.id)
         if (app) openApp(app)
@@ -823,7 +810,7 @@ export default function App() {
         )}
       </main>
 
-      {qr && view === 'home' && (remotes === 0 || quiet) && (
+      {qr && view === 'home' && remotes === 0 && (
         <aside className="pair">
           <img src={qr} alt="Código QR para abrir el mando" width={168} height={168} />
           <div>
