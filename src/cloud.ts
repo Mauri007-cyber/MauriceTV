@@ -21,6 +21,8 @@ export type Room = {
   send: (command: Command) => void
   state: (on: boolean) => void
   focus: (focus: Focus | null) => void
+  // El mando es otro origen: la piel viaja por el canal, no por localStorage.
+  skin: (on: boolean) => void
   close: () => void
 }
 
@@ -98,19 +100,24 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   let closed = false
   let playing = false
   let field: Focus | null = null
+  let skinOn = false
   // After a reload the server can still hold the name for a moment.
   let retryAt = 0
   const conns = new Map<DataConnection, number>()
   handlers.onDebug?.('P2P: conectando')
 
-  // Also the heartbeat: every remote learns the real state even if a message was
-  // lost, and the panel hears from the remote.
+  // Una sola foto del panel para cada mando: lo que suena, la piel y el campo
+  // con foco. Asi el que acaba de enlazar, el que responde a un ping y el
+  // latido reciben exactamente lo mismo.
+  const snapshot = (conn: DataConnection) => {
+    if (!conn.open) return
+    conn.send({ t: 'state', on: playing })
+    conn.send({ t: 'skin', on: skinOn })
+    conn.send({ t: 'focus', f: field })
+  }
+
   const push = () => {
-    for (const conn of conns.keys()) {
-      if (!conn.open) continue
-      conn.send({ t: 'state', on: playing })
-      if (field) conn.send({ t: 'focus', f: field })
-    }
+    for (const conn of conns.keys()) snapshot(conn)
   }
 
   const attach = (conn: DataConnection) => {
@@ -118,14 +125,14 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
       conns.set(conn, Date.now())
       handlers.onRemotes?.(conns.size)
       // The remote that just linked starts with the real state.
-      conn.send({ t: 'state', on: playing })
+      snapshot(conn)
     })
     conn.on('data', (raw) => {
       if (!conns.has(conn)) return
       conns.set(conn, Date.now())
       const message = raw as { t?: string; c?: Command }
       if (message.t === 'ping') {
-        conn.send({ t: 'state', on: playing })
+        snapshot(conn)
         return
       }
       if (message.t === 'cmd' && message.c) handlers.onCommand?.(message.c)
@@ -215,7 +222,11 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
     },
     focus: (next) => {
       field = next
-      for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'focus', f: next })
+      push()
+    },
+    skin: (on) => {
+      skinOn = on
+      for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'skin', on })
     },
     close: () => {
       closed = true

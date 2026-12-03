@@ -1,0 +1,150 @@
+/*
+ * Núcleo: anillos y punto con los tokens nuevos. Solo usa transform,
+ * opacity y color; con prefers-reduced-motion no se anima nada.
+ */
+.nucleo {
+  --nucleo-1: var(--tv-primary);
+  --nucleo-2: var(--tv-plasma);
+  --nucleo-3: var(--tv-pulse);
+  --nucleo-punto: var(--tv-primary);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 300px;
+  height: 300px;
+}
+
+.nucleo__giro {
+  position: absolute;
+  inset: 0;
+}
+
+.nucleo__anillo {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid;
+}
+
+.nucleo__anillo--1 {
+  inset: 8px;
+  border-color: var(--nucleo-1);
+}
+
+.nucleo__anillo--2 {
+  inset: 46px;
+  border-color: var(--nucleo-2);
+  opacity: 0.85;
+}
+
+.nucleo__anillo--3 {
+  inset: 80px;
+  border-color: var(--nucleo-3);
+  opacity: 0.7;
+}
+
+.nucleo__punto {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--nucleo-punto);
+  transition:
+    background 300ms ease,
+    transform 300ms ease,
+    opacity 300ms ease;
+}
+
+/* Estados: sin mando espera; en línea se pone verde; sin conexión, hueco. */
+.nucleo[data-estado='sin-mando'] {
+  --nucleo-1: var(--tv-muted);
+  --nucleo-2: var(--tv-border);
+  --nucleo-3: var(--tv-border);
+  --nucleo-punto: var(--tv-muted);
+}
+
+.nucleo[data-estado='sin-conexion'] {
+  --nucleo-1: var(--tv-border);
+  --nucleo-2: var(--tv-border);
+  --nucleo-3: var(--tv-border);
+  --nucleo-punto: transparent;
+}
+
+.nucleo[data-estado='sin-conexion'] .nucleo__punto {
+  border: 2px solid var(--tv-muted);
+}
+
+.nucleo[data-estado='en-linea'] .nucleo__punto {
+  background: var(--tv-ok);
+  box-shadow: 0 0 18px var(--tv-ok);
+}
+
+/* Conectando gira despacio; emparejando late (solo transform/opacity). */
+.nucleo[data-estado='conectando'] .nucleo__giro {
+  animation: nucleo-giro 2.8s linear infinite;
+}
+
+.nucleo[data-estado='conectando'] .nucleo__punto,
+.nucleo[data-estado='emparejando'] .nucleo__punto {
+  animation: nucleo-latido 1.4s ease-in-out infinite;
+}
+
+/* Mando: el mismo Núcleo en 56 px. */
+.nucleo--mini {
+  width: 56px;
+  height: 56px;
+}
+
+.nucleo--mini .nucleo__anillo--1 {
+  inset: 2px;
+}
+
+.nucleo--mini .nucleo__anillo--2 {
+  inset: 8px;
+}
+
+.nucleo--mini .nucleo__anillo--3 {
+  inset: 14px;
+}
+
+.nucleo--mini .nucleo__punto {
+  width: 16px;
+  height: 16px;
+}
+
+/* Prueba del diseno en el intro (interruptor de Ajustes): misma entrada y
+   mismo logo, con el Nucleo detras; apagado no se aplica nada. */
+.intro--diseno {
+  gap: 10px;
+}
+
+.intro--diseno .intro-word {
+  font-size: clamp(44px, 7vw, 104px);
+}
+
+.intro--diseno .nucleo {
+  width: min(220px, 26vh);
+  height: min(220px, 26vh);
+}
+
+.intro--diseno .intro-line {
+  width: min(34vw, 420px);
+}
+
+@keyframes nucleo-giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nucleo-latido {
+  50% {
+    transform: scale(1.16);
+    opacity: 0.75;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nucleo__giro,
+  .nucleo__punto {
+    animation: none !important;
+  }
+}
