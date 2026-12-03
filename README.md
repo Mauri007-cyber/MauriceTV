@@ -39,3 +39,8 @@ bun run build
 1. Importa el repo en Vercel (framework: Vite).
 2. Build `bun run build`, output `dist`.
 3. Abre el panel y escanea el QR con el móvil.
+
+## Licencia
+
+Codigo publicado pero **no libre**: se puede leer e instalar la app, pero no
+copiar ni reutilizar sin permiso por escrito. Ver [LICENSE](LICENSE).

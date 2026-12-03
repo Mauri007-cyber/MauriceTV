@@ -24,6 +24,8 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { extname, join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { elegirPantalla, leerPantallas, masNueva } from './lib.mjs'
+
 const here = dirname(fileURLToPath(import.meta.url))
 const argv = process.argv.slice(2)
 const arg = (name, fallback) => {
@@ -46,33 +48,6 @@ const PROFILE = resolve(arg('profile', join(here, '.profile')))
 // La tele puede estar a la derecha, a la izquierda o arriba, y el HDMI se puede
 // conectar antes o despues de abrir MauriceTV. Windows sabe donde esta cada
 // monitor: se lo preguntamos a .NET y el kiosco se coloca en la tele.
-function leerPantallas(texto) {
-  return String(texto || '')
-    .split(/\r?\n/)
-    .map((linea) => linea.trim())
-    .filter(Boolean)
-    .map((linea) => {
-      const [x, y, ancho, alto, principal] = linea.split(',').map(Number)
-      return { x, y, ancho, alto, principal: Boolean(principal) }
-    })
-    .filter((pantalla) => pantalla.ancho > 0 && pantalla.alto > 0)
-}
-
-function elegirPantalla(pantallas) {
-  if (!pantallas.length) return null
-  // Si en tv.txt se puso una posicion a mano, esa manda.
-  if (TV_X !== 0 || TV_Y !== 0) {
-    const aMano = pantallas.find(
-      (p) => TV_X >= p.x - 1 && TV_X < p.x + p.ancho && TV_Y >= p.y - 1 && TV_Y < p.y + p.alto,
-    )
-    if (aMano) return aMano
-  }
-  // Si no, la tele es el monitor secundario mas grande; si solo hay uno, ese.
-  const otras = pantallas.filter((p) => !p.principal)
-  const candidatas = otras.length ? otras : pantallas
-  return candidatas.sort((a, b) => b.ancho * b.alto - a.ancho * a.alto)[0]
-}
-
 function pantallasWindows() {
   return new Promise((resolveList) => {
     if (process.platform !== 'win32') return resolveList([])
@@ -203,7 +178,7 @@ function vigilarPantallas() {
     pendiente = lineas.pop() ?? ''
     for (const linea of lineas) {
       const pantallas = leerPantallas(linea.replace(/;/g, '\n'))
-      const tele = elegirPantalla(pantallas)
+      const tele = elegirPantalla(pantallas, TV_X, TV_Y)
       if (!tele) continue
       estado.pantallas = pantallas
       estado.tele = tele
@@ -321,6 +296,8 @@ function leerVersion() {
   }
 }
 const VERSION = leerVersion()
+// Navegador que abrimos (para cerrarlo al actualizar).
+let navegador = null
 // El instalador escribe instalado.txt; el zip portable no lo lleva y entonces
 // no se instala sola (solo avisa con el enlace).
 const PORTABLE = !existsSync(join(here, 'instalado.txt'))
@@ -360,17 +337,6 @@ async function ultimaVersion(fuerza = false) {
   }
 }
 
-function masNueva(a, b) {
-  const pa = String(a).split('.').map(Number)
-  const pb = String(b).split('.').map(Number)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
-    const x = Number.isFinite(pa[i]) ? pa[i] : 0
-    const y = Number.isFinite(pb[i]) ? pb[i] : 0
-    if (x !== y) return x > y
-  }
-  return false
-}
-
 // Se instala solo (Inno silencioso): se baja el setup, se lanza sin ventanas y
 // el kiosco se cierra para que el instalador pueda pisar node.exe. El propio
 // instalador vuelve a abrir MauriceTV al acabar ([Run] con Check: WizardSilent).
@@ -391,12 +357,31 @@ async function instalar(url) {
   // puede pisar node.exe y falla. Un .cmd espera unos segundos y lanza el
   // setup en silencio; al acabar, el [Run] del instalador vuelve a abrir la
   // tele (Check: WizardSilent).
+  // El .cmd se escribe en ASCII y la ruta le llega como %1: si el usuario tiene
+  // acentos en el perfil (C:\Users\Jose), un .cmd en UTF-8 se lee mal y el
+  // instalador no arranca. Se borra solo al terminar.
   const lanzador = join(process.env.TEMP || process.env.TMP || '.', 'MauriceTV-actualizar.cmd')
   writeFileSync(
     lanzador,
-    `@echo off\r\nping -n 4 127.0.0.1 >nul\r\nstart "" /wait "${resolve(destino)}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART\r\n`,
+    [
+      '@echo off',
+      'ping -n 4 127.0.0.1 >nul',
+      'start "" /wait %1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+      'del "%~f0"',
+    ].join('\r\n') + '\r\n',
   )
-  const hijo = spawn('cmd', ['/c', resolve(lanzador)], { detached: true, stdio: 'ignore', windowsHide: true })
+  // El navegador tambien se cierra: si no, queda una ventana con el panel muerto
+  // y el instalador abre una segunda al acabar.
+  try {
+    navegador?.kill()
+  } catch {
+    /* ya cerrado */
+  }
+  const hijo = spawn('cmd', ['/c', resolve(lanzador), resolve(destino)], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  })
   hijo.on('error', (error) => console.error('no pude lanzar el instalador:', String(error)))
   hijo.unref()
   setTimeout(() => {
@@ -963,7 +948,7 @@ server.listen(PORT, '127.0.0.1', async () => {
   console.log(`panel en ${panelUrl}`)
   // Windows sabe donde esta cada monitor: asi el kiosco abre ya en la tele.
   const pantallas = EXTERNAL ? [] : await pantallasWindows()
-  const tele = elegirPantalla(pantallas) ?? { x: TV_X, y: TV_Y, ancho: 0, alto: 0 }
+  const tele = elegirPantalla(pantallas, TV_X, TV_Y) ?? { x: TV_X, y: TV_Y, ancho: 0, alto: 0 }
   estado.pantallas = pantallas
   estado.tele = tele
   const args = [
@@ -983,6 +968,7 @@ server.listen(PORT, '127.0.0.1', async () => {
     panelUrl,
   ]
   const child = EXTERNAL ? null : spawn(browser, args, { detached: false, stdio: 'ignore' })
+  navegador = child
   child?.on('exit', (code) => {
     console.log('navegador cerrado', code)
     cerrarVigia()

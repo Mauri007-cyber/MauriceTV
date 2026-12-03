@@ -1,0 +1,37 @@
+name: CI
+
+# Cada push y cada PR: compila el panel y pasa las pruebas del kiosco y del
+# panel. Sin esto, un selector muerto o un handler que falta se ve en la tele.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  kiosco:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Comprobar sintaxis
+        run: |
+          node --check kiosk/server.mjs
+          node --check kiosk/lib.mjs
+      - name: Pruebas del kiosco
+        run: node --test kiosk/test/*.test.mjs
+
+  panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dependencias
+        run: npm install --no-audit --no-fund
+      - name: Compilar (tsc + vite)
+        run: npm run build
+      - name: Pruebas del panel
+        run: node --test test/*.test.mjs

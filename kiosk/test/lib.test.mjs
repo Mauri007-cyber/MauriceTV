@@ -1,0 +1,55 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { elegirPantalla, leerPantallas, masNueva } from '../lib.mjs'
+
+test('leerPantallas entiende la salida de PowerShell', () => {
+  const pantallas = leerPantallas('0,0,1920,1080,1\r\n1920,0,1366,768,0\r\n')
+  assert.equal(pantallas.length, 2)
+  assert.deepEqual(pantallas[0], { x: 0, y: 0, ancho: 1920, alto: 1080, principal: true })
+  assert.equal(pantallas[1].principal, false)
+})
+
+test('leerPantallas se salta basura y pantallas de tamano cero', () => {
+  assert.deepEqual(leerPantallas(''), [])
+  assert.deepEqual(leerPantallas('no es una linea'), [])
+  assert.deepEqual(leerPantallas('0,0,0,0,1'), [])
+  assert.equal(leerPantallas('\n\n0,0,800,600,1\n\n').length, 1)
+})
+
+test('elegirPantalla: con una sola pantalla, esa', () => {
+  const una = [{ x: 0, y: 0, ancho: 1920, alto: 1080, principal: true }]
+  assert.deepEqual(elegirPantalla(una), una[0])
+})
+
+test('elegirPantalla: sin tv.txt gana el secundario mas grande', () => {
+  const pantallas = [
+    { x: 0, y: 0, ancho: 1920, alto: 1080, principal: true },
+    { x: 1920, y: 0, ancho: 1366, alto: 768, principal: false },
+    { x: 1920, y: 768, ancho: 1280, alto: 720, principal: false },
+  ]
+  assert.deepEqual(elegirPantalla(pantallas), pantallas[1])
+})
+
+test('elegirPantalla: la posicion de tv.txt manda si cae dentro de un monitor', () => {
+  const pantallas = [
+    { x: 0, y: 0, ancho: 1920, alto: 1080, principal: true },
+    { x: 1920, y: 0, ancho: 1366, alto: 768, principal: false },
+  ]
+  assert.deepEqual(elegirPantalla(pantallas, 1920, 0), pantallas[1])
+  assert.deepEqual(elegirPantalla(pantallas, 100, 100), pantallas[0])
+})
+
+test('elegirPantalla: sin pantallas, null', () => {
+  assert.equal(elegirPantalla([]), null)
+})
+
+test('masNueva compara numero a numero (1.1.10 es mas nueva que 1.1.9)', () => {
+  assert.equal(masNueva('1.1.5', '1.1.4'), true)
+  assert.equal(masNueva('1.1.4', '1.1.4'), false)
+  assert.equal(masNueva('1.1.10', '1.1.9'), true)
+  assert.equal(masNueva('1.1.9', '1.1.10'), false)
+  assert.equal(masNueva('1.2', '1.1.99'), true)
+  assert.equal(masNueva('2.0.0', '1.99.99'), true)
+  assert.equal(masNueva('', '1.0.0'), false)
+  assert.equal(masNueva('1.0.0', ''), true)
+})
