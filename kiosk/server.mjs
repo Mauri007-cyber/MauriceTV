@@ -361,10 +361,14 @@ async function instalar(url) {
   const datos = Buffer.from(await respuesta.arrayBuffer())
   writeFileSync(destino, datos)
   console.log(`actualizando: ${url} (${datos.length} bytes)`)
-  spawn(destino, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], {
+  // resolve: Windows busca un .exe suelto en el PATH, no en el directorio; y el
+  // 'error' del spawn no puede quedar sin capturar o el kiosco se cae solo.
+  const hijo = spawn(resolve(destino), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], {
     detached: true,
     stdio: 'ignore',
-  }).unref()
+  })
+  hijo.on('error', (error) => console.error('no pude lanzar el instalador:', String(error)))
+  hijo.unref()
   setTimeout(() => {
     cerrarVigia()
     process.exit(0)
