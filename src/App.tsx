@@ -426,7 +426,8 @@ export default function App() {
       if (command.k === 'key') {
         if (command.v === 'Backspace') {
           if (kioskOpen) {
-            kioskRef.current?.close()
+            // Atrás vuelve una página en la web; para salir está Inicio.
+            kioskRef.current?.back()
             return
           }
           setPinFocus(null)

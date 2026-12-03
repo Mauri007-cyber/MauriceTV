@@ -791,6 +791,17 @@ async function connectCdp() {
           onBinding(message.params)
           return
         }
+        if (message.method === 'Target.targetDestroyed') {
+          // La pestana de la app se cerro por fuera (Ctrl+W, crash, login de
+          // terceros): el panel se entera y el mando vuelve a «inicio».
+          if (message.params?.targetId === appTarget) {
+            appTarget = ''
+            session = ''
+            broadcast({ t: 'state', open: false })
+            broadcast({ t: 'focus', f: null })
+          }
+          return
+        }
         if (message.id && cdpPending.has(message.id)) {
           const { resolveCall, reject } = cdpPending.get(message.id)
           cdpPending.delete(message.id)
@@ -799,6 +810,8 @@ async function connectCdp() {
         }
       })
       browserWs = socket
+      // Sin esto, cerrar la pestaña de la app por fuera no avisa a nadie.
+      await cdp('Target.setDiscoverTargets', { discover: true }, false).catch(() => {})
       console.log(`CDP listo en :${CDP_PORT}`)
       return
     } catch {
@@ -1031,6 +1044,16 @@ async function handle(message) {
   }
   if (message.t === 'close') {
     await closeApp()
+    return
+  }
+  if (message.t === 'back') {
+    // Atrás dentro de la app abierta: vuelve una página, no cierra la web.
+    if (!appTarget || !session) return
+    try {
+      await cdp('Runtime.evaluate', { expression: 'history.back()' })
+    } catch {
+      /* la pagina puede no tener historial */
+    }
     return
   }
   if (message.t === 'vol' && typeof message.v === 'string') {

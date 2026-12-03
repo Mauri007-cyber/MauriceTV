@@ -7,6 +7,7 @@ import type { Focus } from './cloud'
 export type Kiosk = {
   open: (url: string) => void
   close: () => void
+  back: () => void
   move: (dx: number, dy: number) => void
   click: () => void
   key: (value: string) => void
@@ -33,6 +34,9 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
   let socket: WebSocket | null = null
   let queued: string[] = []
   let retry = 0
+  let fallos = 0
+  // Marca de «ya recargue una vez»: evita un bucle de recargas.
+  const CLAVE_RECARGA = 'mauricetv.recarga-mando'
 
   const send = (payload: unknown) => {
     const text = JSON.stringify(payload)
@@ -45,6 +49,8 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
     socket = new WebSocket(url)
     socket.addEventListener('open', () => {
       retry = 0
+      fallos = 0
+      sessionStorage.removeItem(CLAVE_RECARGA)
       for (const text of queued) socket?.send(text)
       queued = []
     })
@@ -70,6 +76,15 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
       socket = null
       // El agente puede estar arrancando: se reintenta sin molestar.
       retry = Math.min(retry + 1, 6)
+      fallos += 1
+      // Varios fallos seguidos: la cookie de sesion puede ser vieja (el kiosco
+      // reinicio y cambio el token). Se recarga una vez para cogerla; si vuelve
+      // a fallar, sigue reintentando sin recargarse en bucle.
+      if (fallos >= 4 && !sessionStorage.getItem(CLAVE_RECARGA)) {
+        sessionStorage.setItem(CLAVE_RECARGA, '1')
+        location.reload()
+        return
+      }
       window.setTimeout(connect, 400 * retry)
     })
   }
@@ -79,6 +94,8 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
   return {
     open: (url) => send({ t: 'open', url }),
     close: () => send({ t: 'close' }),
+    // Atrás dentro de la web abierta, no cerrarla (para eso está close).
+    back: () => send({ t: 'back' }),
     move: (dx, dy) => send({ t: 'move', dx, dy }),
     click: () => send({ t: 'click' }),
     key: (value) => send({ t: 'key', v: value }),

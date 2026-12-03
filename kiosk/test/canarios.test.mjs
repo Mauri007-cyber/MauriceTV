@@ -64,6 +64,15 @@ test('si el instalador no arranca, el kiosco no se cierra y el fallo se ve', () 
   assert.match(servidor, /new Promise\(\(terminar\) =>/)
 })
 
+test('la app cerrada por fuera y «atras» dentro de la web', () => {
+  // Cerrar la pestana (Ctrl+W) dejaba al panel creyendo que seguia abierta, y
+  // el unico «atras» del mando cerraba la web en vez de volver una pagina.
+  assert.match(servidor, /message.t === 'back'/)
+  assert.match(servidor, /history.back\(\)/)
+  assert.match(servidor, /Target.targetDestroyed/)
+  assert.match(servidor, /Target.setDiscoverTargets/)
+})
+
 test('el WebSocket /agent exige Host, Origin y la cookie de sesion', () => {
   // Cualquier web abierta en el navegador de la tele podia abrir /agent y
   // mandar teclas, texto y clics a la pagina abierta.

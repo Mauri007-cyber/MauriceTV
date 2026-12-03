@@ -1,6 +1,6 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.16**. Los seis fixes de la revision, el Paso 6 y los avisos de
+Estado: **1.1.17**. Los seis fixes de la revision, el Paso 6 y los avisos de
 licencia estan cerrados; el Paso 4 tiene la accion lista y espera tu primer PR.
 Lo que queda de los diez follow-ups es el orden de abajo.
 
@@ -15,7 +15,7 @@ Lo que queda de los diez follow-ups es el orden de abajo.
   lo dice (`sinMirar`) en vez de fingir que esta al dia.
 - `public/giro.html` del mando queda igual que el del repositorio.
 
-## Lo que se cerro despues (1.1.8 - 1.1.16)
+## Lo que se cerro despues (1.1.8 - 1.1.17)
 - 1.1.8: el QR se ve en teles pequenas y desde el primer segundo, el portable solo
   avisa con el enlace y Ajustes tiene "Buscar ahora".
 - 1.1.9: funciones puras en `kiosk/lib.mjs` con `node --test` y CI; el `.cmd` de la
@@ -43,6 +43,10 @@ Lo que queda de los diez follow-ups es el orden de abajo.
   no puede controlar la tele. Ademas: `dx/dy` con NaN ya no rompe el puntero,
   una URL mal formada da 400 (no tumba el kiosco) y el build del panel del repo
   por defecto es `../dist`.
+- 1.1.17: prueba real del handshake (kiosco en puerto libre con `--no-browser`
+  y un `--dist` temporal: 403 sin cookie/Origin y 101 con ellos); el panel se
+  recarga una vez si el WebSocket falla cuatro veces seguidas; cerrar la pestana
+  por fuera avisa al panel y «Atrás» vuelve una pagina en la web.
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay

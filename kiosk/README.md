@@ -54,7 +54,8 @@ Opciones:
    una pestaña del kiosco, a pantalla completa.
 3. El puntero del móvil mueve un cursor dentro de Netflix y el botón central hace
    clic; las flechas y el OK del mando también funcionan como teclas de la web.
-4. **Atrás** cierra la web y vuelve al inicio del panel.
+4. **Atrás** vuelve una página dentro de la web; **Inicio** cierra la web y
+   vuelve al inicio del panel.
 
 El puente con el panel (`/agent`) solo acepta el `Host` de este PC, el `Origin`
 del panel y la cookie de sesión que reparte el propio kiosco (`HttpOnly`,
