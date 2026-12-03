@@ -76,11 +76,6 @@ code {
   line-height: 1.5;
 }
 
-.error {
-  color: #ff8a8a;
-  font-size: 12px;
-}
-
 .shell {
   position: relative;
   /* Por encima del halo: la luz nunca pasa por encima de los textos. */
@@ -327,11 +322,6 @@ select:focus {
 .ghost:hover {
   color: var(--ink);
   border-color: rgba(94, 231, 255, 0.4);
-}
-
-.ghost.danger {
-  color: #ff9a9a;
-  border-color: rgba(255, 100, 100, 0.3);
 }
 
 .row {
