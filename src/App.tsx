@@ -402,6 +402,7 @@ export default function App() {
           }
           setPinFocus(null)
           setOverlay(null)
+          setView('home')
           return
         }
         // Con una web del kiosco delante, las teclas son para esa web.
@@ -552,6 +553,7 @@ export default function App() {
       if (event.key === 'Escape') {
         setPinFocus(null)
         setOverlay(null)
+        setView('home')
         return
       }
       if (overlay?.kind === 'app' && playerKey(event.key)) {
@@ -600,27 +602,6 @@ export default function App() {
 
   return (
     <div className="shell">
-      <aside className="rail">
-        {(
-          [
-            ['home', 'Apps'],
-            ['settings', 'Ajustes'],
-          ] as [View, string][]
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={`rail-item${view === id ? ' is-on' : ''}`}
-            onClick={() => {
-              setView(id)
-              setOverlay(null)
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </aside>
-
       <main className="stage">
         <header className="top">
           <div className="brandline">
@@ -632,9 +613,36 @@ export default function App() {
               <h1>Tu tele, en cualquier pantalla</h1>
             </div>
           </div>
-          <div className={`pill${live ? ' is-on' : ''}`}>
-            <span className="dot" />
-            {live ? `En línea · ${remotes} mando${remotes === 1 ? '' : 's'}` : 'Conectando'}
+          <div className="top-actions">
+            <div className={`pill${live ? ' is-on' : ''}`}>
+              <span className="dot" />
+              {live ? `En línea · ${remotes} mando${remotes === 1 ? '' : 's'}` : 'Conectando'}
+            </div>
+            <button
+              type="button"
+              className={`gear${view === 'settings' ? ' is-on' : ''}`}
+              aria-label="Ajustes"
+              title="Ajustes"
+              onClick={() => {
+                setView(view === 'settings' ? 'home' : 'settings')
+                setOverlay(null)
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .33 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.33 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.88.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.6 15a1.7 1.7 0 0 0-1.56-1H2a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.33-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.33 1.88V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+              </svg>
+            </button>
           </div>
         </header>
 
@@ -709,6 +717,11 @@ export default function App() {
         {view === 'settings' && (
           <section className="panel">
             <h2>Ajustes</h2>
+            <div className="row">
+              <button type="button" className="ghost" onClick={() => setView('home')}>
+                ← Volver a apps
+              </button>
+            </div>
             <div className="row">
               <code>sala {room}</code>
               <button type="button" className="ghost" onClick={() => setRoom(newRoom())}>
