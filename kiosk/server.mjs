@@ -256,7 +256,11 @@ server.on('upgrade', (req, socket) => {
       }
       if (parsed.opcode !== 1) continue
       try {
-        void handle(JSON.parse(parsed.payload.toString('utf8')))
+        // Un mensaje que falla (un clic con el navegador aun arrancando) no
+        // puede tumbar al agente: se apunta y se sigue.
+        void handle(JSON.parse(parsed.payload.toString('utf8'))).catch((error) => {
+          console.error('mando:', String(error))
+        })
       } catch {
         /* mensaje roto: se ignora */
       }
