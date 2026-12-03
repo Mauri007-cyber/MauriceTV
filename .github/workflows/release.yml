@@ -120,12 +120,22 @@ jobs:
           if [ -z "$WINGET_TOKEN" ]; then
             echo "::notice::Falta el secreto WINGET_TOKEN; no abro el PR de winget."
             echo "si=false" >> "$GITHUB_OUTPUT"
-          elif curl -fsSL -o /dev/null \
-            "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/m/MauriceTV/MauriceTV"; then
-            echo "si=true" >> "$GITHUB_OUTPUT"
-          else
+            exit 0
+          fi
+          # Con token: la API sin token da 60/h y puede responder 403 y saltarse
+          # el PR sin motivo. Solo un 404 significa que el paquete no esta.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $WINGET_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/m/MauriceTV/MauriceTV")
+          if [ "$code" = "404" ]; then
             echo "si=false" >> "$GITHUB_OUTPUT"
             echo "::notice::MauriceTV todavia no esta en winget-pkgs; manda el primer PR a mano."
+          elif [ "$code" = "200" ]; then
+            echo "si=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::GitHub respondio $code al mirar winget-pkgs (revisa WINGET_TOKEN)."
+            exit 1
           fi
 
       - name: Abrir el PR en winget-pkgs

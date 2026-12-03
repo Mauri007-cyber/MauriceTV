@@ -77,3 +77,27 @@ test('si el antivirus retiene el .cmd, se reintenta el instalador una vez', () =
   const segundo = servidor.indexOf('const segundo = await lanzarInstalador')
   assert.ok(rehacer > 0 && rehacer < segundo, 'el segundo intento usa un .cmd que pudo borrar el antivirus')
 })
+
+test('el .cmd reintenta el setup si start falla (antivirus)', () => {
+  // Si Defender bloquea el setup al ejecutarlo, el primer start no arranca:
+  // el .cmd lo prueba otra vez antes de rendirse.
+  const lanzador = servidor.slice(servidor.indexOf('function escribirLanzador'))
+  assert.match(lanzador, /if errorlevel 1 \(/)
+  assert.match(lanzador, /ping -n 6 127\.0\.0\.1 >nul/)
+  const veces = lanzador.match(/start "" \/wait %1 \/VERYSILENT/g) ?? []
+  assert.ok(veces.length >= 2, 'el .cmd solo lanza el setup una vez')
+})
+
+test('si no se puede escribir el setup o el .cmd, el kiosco sigue vivo', () => {
+  // Si el antivirus tiene el archivo cogido, writeFileSync lanzaba y se
+  // llevaba por delante el kiosco entero.
+  const setup = servidor.indexOf('writeFileSync(destino, datos)')
+  const antesSetup = servidor.lastIndexOf('try {', setup)
+  assert.ok(setup > 0 && antesSetup > 0, 'escribir el setup va dentro de try')
+  assert.match(servidor.slice(antesSetup, setup + 200), /catch \(error\) \{/)
+  assert.match(servidor, /no pude escribir el setup:/)
+  const cmd = servidor.indexOf('escribirLanzador(lanzador)', servidor.indexOf('async function instalar'))
+  const antesCmd = servidor.lastIndexOf('try {', cmd)
+  assert.ok(cmd > 0 && antesCmd > 0, 'escribir el .cmd va dentro de try')
+  assert.match(servidor, /no pude escribir el \.cmd:/)
+})

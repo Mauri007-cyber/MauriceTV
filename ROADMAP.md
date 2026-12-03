@@ -1,6 +1,6 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.14**. Los seis fixes de la revision, el Paso 6 y los avisos de
+Estado: **1.1.15**. Los seis fixes de la revision, el Paso 6 y los avisos de
 licencia estan cerrados; el Paso 4 tiene la accion lista y espera tu primer PR.
 Lo que queda de los diez follow-ups es el orden de abajo.
 
@@ -15,7 +15,7 @@ Lo que queda de los diez follow-ups es el orden de abajo.
   lo dice (`sinMirar`) en vez de fingir que esta al dia.
 - `public/giro.html` del mando queda igual que el del repositorio.
 
-## Lo que se cerro despues (1.1.8 - 1.1.14)
+## Lo que se cerro despues (1.1.8 - 1.1.15)
 - 1.1.8: el QR se ve en teles pequenas y desde el primer segundo, el portable solo
   avisa con el enlace y Ajustes tiene "Buscar ahora".
 - 1.1.9: funciones puras en `kiosk/lib.mjs` con `node --test` y CI; el `.cmd` de la
@@ -35,6 +35,9 @@ Lo que queda de los diez follow-ups es el orden de abajo.
 - 1.1.14: si el antivirus retiene el `.cmd` recien escrito, se rehace y se
   reintenta el instalador una vez; y cada release abre el PR de winget sola si ya
   hay una version en winget-pkgs y el secreto `WINGET_TOKEN`.
+- 1.1.15: la comprobacion de winget-pkgs usa el token (sin el, la API podia
+  dar 403 y el PR se saltaba sin motivo); el `.cmd` reintenta el setup si
+  `start` falla, y escribir el setup o el `.cmd` ya no tumba el kiosco.
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay

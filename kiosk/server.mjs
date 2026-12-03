@@ -364,7 +364,8 @@ function lanzarInstalador(lanzador, destino) {
 
 // El .cmd se escribe en ASCII y la ruta le llega como %1: si el usuario tiene
 // acentos en el perfil (C:\Users\Jose), un .cmd en UTF-8 se lee mal y el
-// instalador no arranca. Se borra solo al terminar.
+// instalador no arranca. Se borra solo al terminar. Si el antivirus bloquea el
+// setup al ejecutarlo, el primer start falla y se reintenta una vez.
 function escribirLanzador(lanzador) {
   writeFileSync(
     lanzador,
@@ -372,6 +373,10 @@ function escribirLanzador(lanzador) {
       '@echo off',
       'ping -n 4 127.0.0.1 >nul',
       'start "" /wait %1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+      'if errorlevel 1 (',
+      '  ping -n 6 127.0.0.1 >nul',
+      '  start "" /wait %1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+      ')',
       'del "%~f0"',
     ].join('\r\n') + '\r\n',
   )
@@ -406,7 +411,15 @@ async function instalar(url, version) {
   const respuesta = await fetch(url, { signal: AbortSignal.timeout(180000) })
   if (!respuesta.ok) return false
   const datos = Buffer.from(await respuesta.arrayBuffer())
-  writeFileSync(destino, datos)
+  // Si el antivirus tiene el setup cogido, escribir lanzaba y se llevaba por
+  // delante el kiosco: se apunta el fallo y se queda vivo.
+  try {
+    writeFileSync(destino, datos)
+  } catch (error) {
+    estado.actualizacion = { mensaje: String(error), version, cuando: Date.now() }
+    console.error('no pude escribir el setup:', String(error))
+    return false
+  }
   console.log(`actualizando: ${url} (${datos.length} bytes)`)
   // resolve: Windows busca un .exe suelto en el PATH, no en el directorio; y el
   // 'error' del spawn no puede quedar sin capturar o el kiosco se cae solo.
@@ -415,7 +428,13 @@ async function instalar(url, version) {
   // setup en silencio; al acabar, el [Run] del instalador vuelve a abrir la
   // tele (Check: WizardSilent).
   const lanzador = join(process.env.TEMP || process.env.TMP || '.', 'MauriceTV-actualizar.cmd')
-  escribirLanzador(lanzador)
+  try {
+    escribirLanzador(lanzador)
+  } catch (error) {
+    estado.actualizacion = { mensaje: String(error), version, cuando: Date.now() }
+    console.error('no pude escribir el .cmd:', String(error))
+    return false
+  }
   // Si el .cmd no arranca, el kiosco se queda vivo y apunta el fallo: antes salia
   // igual y la tele se quedaba sin navegador y sin decir por que. El antivirus
   // puede retener el .cmd recien escrito, asi que se reintenta una vez.

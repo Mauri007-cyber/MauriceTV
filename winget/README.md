@@ -58,8 +58,11 @@ Cada tag `vX.Y.Z` publica la release y el job `winget` de
 - Usa el asset `MauriceTV-X.Y.Z-setup.exe` de la release
   (`installers-regex: '\.setup\.exe$'`), rellena el manifiesto y abre el PR; la
   URL del PR sale en el log del job.
-- Si todavía no hay ninguna versión en winget-pkgs, o falta el secreto, el job
-  lo dice y se salta (`::notice::`), así que la release no se pone roja.
+- La comprobación de winget-pkgs va con el token: sin él la API da 60/h y
+  puede responder 403 y saltarse el PR sin motivo, así que solo se salta si
+  falta el secreto o si el paquete responde 404 (todavía no existe).
+- Cualquier otra respuesta de la API (401/403/5xx) pone el job en rojo con el
+  código, para que no se pierda un PR en silencio.
 - El fork tiene que ser del dueño del repo (`Mauri007-cyber`), que es el
   `fork-user` por defecto. Si algún día el token es de otra cuenta, pásala en
   `fork-user`.
