@@ -2,7 +2,7 @@
 
 Estado: **1.1.20**. Los seis fixes de la revision, el Paso 6, los avisos de
 licencia, la firma de las actualizaciones, el volumen con OSD, las cabeceras CSP,
-olvidar mandos y el diseno nuevo detras del interruptor estan cerrados; el Paso 4
+olvidar mandos y el diseno nuevo, ya fijo en el panel, estan cerrados; el Paso 4
 tiene los manifiestos de la 1.1.20 y espera tu primer PR.
 Lo que queda de los diez follow-ups y lo de la 1.1.21 es el orden de abajo.
 
@@ -56,26 +56,23 @@ Lo que queda de los diez follow-ups y lo de la 1.1.21 es el orden de abajo.
   el panel lleva CSP y Ajustes puede olvidar los mandos pidiendo confirmacion
   (rota la sala; el QR viejo deja de valer). Con el QR de Ajustes se pueden
   emparejar varios mandos aunque ya haya uno (cerrado S-04 y B-08).
-- 1.1.20: el diseno nuevo entra detras del interruptor "Probar el diseno" de
-  Ajustes, apagado por defecto: el nucleo y los tokens (`--tv-*`) en su hoja,
-  el inicio, Ajustes, el reproductor y el QR; la piel del mando viaja por el
-  canal (mensaje `skin`) y la pantalla de escanear va siempre con el diseno.
-  Sin el interruptor, el CSS de siempre sigue mandando. Twitch y Spotify
-  comprobados en el navegador; el `.pill` duplicado fuera.
+- 1.1.20: el diseno nuevo pasa a ser el del panel, sin interruptor: el nucleo
+  y los tokens (`--tv-*`) en su hoja, el inicio con reloj y fecha, Ajustes, el
+  reproductor y el QR; la piel del mando la manda el panel por el canal
+  (mensaje `skin`, siempre) y la pantalla de escanear va con el diseno.
+  Twitch y Spotify comprobados en el navegador; el `.pill` duplicado y las
+  clases del interruptor fuera.
 
 ## Lo que queda para la 1.1.21
-- Probar el diseno en la tele de verdad (inicio, Ajustes y reproductor en 720p y
-  1080p) y decidir si el interruptor se queda apagado o pasa a encendido por
-  defecto.
+- Probar el diseno ya fijo en la tele de verdad (inicio, Ajustes y reproductor
+  en 720p y 1080p) y ajustar lo que chirrie (tamanos, aire, contraste).
 - Paso 3: elegir los tamanos de QR y confirmar el aspecto en 1366x768, 1080p y
   4K (el QR no tapa tarjetas y se lee desde el sofa).
 - Paso 2: el giro en un movil de verdad (permiso, orientacion y saltos).
 - Paso 1: la actualizacion en el PC (bajar, cerrarse, instalar y volver sola).
-- Paso 4: mandar el primer PR de winget con la 1.1.20 (los manifiestos estan en
-  `winget/manifests/m/MauriceTV/MauriceTV/1.1.20`); desde la 1.1.21 los
-  siguientes los abre el job de la release con `WINGET_TOKEN`.
 - Paso 5: el selector de pantalla desde el mando.
-- Hardware: el foco con la cruceta en Ajustes y el OSD del volumen en la tele.
+- Hardware: el OSD del volumen en la tele de verdad (el foco de Ajustes se
+  mira en el Paso 6).
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay
@@ -83,9 +80,6 @@ Lo que queda de los diez follow-ups y lo de la 1.1.21 es el orden de abajo.
   que decir que esta al dia.
 - Si no lo hace: mirar `%TEMP%\MauriceTV-actualizar.cmd`, si existe
   `%TEMP%\MauriceTV-setup.exe`, y el log del kiosco.
-- Decidir el portable: hoy, si ve una version nueva, instala la de instalador
-  (deja de ser portable). Mejor: en portable, solo avisar con el enlace.
-- Anadir "Buscar ahora" en Ajustes (fuerza la consulta con `fuerza`).
 Cubre: follow-ups 1 y 7.
 
 ## Paso 2 - El giro en un movil de verdad

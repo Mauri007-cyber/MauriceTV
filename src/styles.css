@@ -135,16 +135,8 @@ code {
   gap: 18px;
 }
 
-.brand-row {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-}
-
-/* Logo, hora y titulo comparten el mismo degradado. */
-.wordmark,
-.clock,
-.top h1 {
+/* El logo comparte el degradado de la cabecera. */
+.wordmark {
   background: linear-gradient(100deg, #fff, var(--cyan) 55%, var(--magenta));
   -webkit-background-clip: text;
   background-clip: text;
@@ -155,20 +147,6 @@ code {
   font-size: clamp(20px, 1.9vw, 28px);
   font-weight: 700;
   letter-spacing: -0.02em;
-}
-
-.clock {
-  font-family: var(--mono);
-  font-size: clamp(16px, 1.5vw, 22px);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.top h1 {
-  margin: 6px 0 0;
-  font-size: clamp(38px, 4.8vw, 72px);
-  line-height: 1.02;
-  letter-spacing: -0.03em;
 }
 
 .pill {
@@ -271,8 +249,8 @@ code {
   transform: translateY(-5px) scale(1.015);
 }
 
-/* Integración del diseño (interruptor de Ajustes): reloj grande con la fecha
-   a la izquierda, logo a la derecha y el Núcleo con el estado del mando. */
+/* El diseno del panel: reloj grande con la fecha a la izquierda, logo a la
+   derecha y el Nucleo con el estado del mando. */
 .shell--diseno .brandline {
   align-items: flex-start;
 }
@@ -343,7 +321,7 @@ code {
 }
 
 /* El QR de emparejar y Ajustes, con la misma superficie y el mismo hairline
-   que el inicio: el interruptor vive ahi, no puede ser una pantalla aparte. */
+   que el inicio: una sola piel para todo el panel. */
 .shell--diseno .pair,
 .shell--diseno .panel {
   border-radius: var(--tv-radio);
@@ -439,39 +417,6 @@ select:focus {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-/* Interruptor de Ajustes: el pulgar se mueve al encenderlo. */
-.switch {
-  position: relative;
-  width: 46px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.switch-knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--muted);
-  transition: transform 160ms ease, background 160ms ease;
-}
-
-.switch.is-on {
-  background: rgba(94, 231, 255, 0.22);
-  border-color: rgba(94, 231, 255, 0.55);
-}
-
-.switch.is-on .switch-knob {
-  transform: translateX(20px);
-  background: var(--cyan);
 }
 
 .panel label {
@@ -767,15 +712,11 @@ select:focus {
   }
 }
 
-/* En 720p el relleno de 24 px se come la ficha y el titular alto empuja la
-   cuadricula debajo del QR: los dos se aprietan sin cambiar el diseno. */
+/* En 720p el relleno se come la ficha y el QR se queda sin aire: se aprieta
+   sin cambiar el diseno. */
 @media (max-height: 820px) {
   .card {
     padding: 18px;
-  }
-  .top h1 {
-    font-size: clamp(30px, 3.4vw, 52px);
-    margin-top: 2px;
   }
 }
 

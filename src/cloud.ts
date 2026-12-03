@@ -21,8 +21,6 @@ export type Room = {
   send: (command: Command) => void
   state: (on: boolean) => void
   focus: (focus: Focus | null) => void
-  // El mando es otro origen: la piel viaja por el canal, no por localStorage.
-  skin: (on: boolean) => void
   close: () => void
 }
 
@@ -100,7 +98,6 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   let closed = false
   let playing = false
   let field: Focus | null = null
-  let skinOn = false
   // After a reload the server can still hold the name for a moment.
   let retryAt = 0
   const conns = new Map<DataConnection, number>()
@@ -108,11 +105,12 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
 
   // Una sola foto del panel para cada mando: lo que suena, la piel y el campo
   // con foco. Asi el que acaba de enlazar, el que responde a un ping y el
-  // latido reciben exactamente lo mismo.
+  // latido reciben exactamente lo mismo. La piel va siempre: el mando es otro
+  // origen y no puede sacarla de su propio localStorage.
   const snapshot = (conn: DataConnection) => {
     if (!conn.open) return
     conn.send({ t: 'state', on: playing })
-    conn.send({ t: 'skin', on: skinOn })
+    conn.send({ t: 'skin', on: true })
     conn.send({ t: 'focus', f: field })
   }
 
@@ -223,10 +221,6 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
     focus: (next) => {
       field = next
       push()
-    },
-    skin: (on) => {
-      skinOn = on
-      for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'skin', on })
     },
     close: () => {
       closed = true

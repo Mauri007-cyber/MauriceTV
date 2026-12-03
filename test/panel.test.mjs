@@ -52,16 +52,17 @@ test('olvidar mandos pide confirmacion y cambia la sala', () => {
   assert.match(app, /Mandos olvidados/)
 })
 
-test('la prueba del diseno es un interruptor de Ajustes, no ?diseno=1', () => {
+test('el diseno es el del panel: no queda interruptor que lo cambie', () => {
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
-  assert.match(app, /Probar el diseño/)
-  assert.match(app, /role="switch"/)
-  assert.match(app, /readFlag\(DISENO_KEY\)/)
-  assert.match(app, /writeFlag\(DISENO_KEY, next\)/)
+  assert.doesNotMatch(app, /Probar el diseño/)
+  assert.doesNotMatch(app, /role="switch"/)
+  assert.doesNotMatch(app, /DISENO_KEY|readFlag|writeFlag/)
   assert.doesNotMatch(app, /get\('diseno'\)/)
+  assert.match(app, /className="shell shell--diseno"/)
+  assert.match(app, /className="intro intro--diseno"/)
 })
 
-test('el diseno del inicio va detras del interruptor y no toca el puntero', () => {
+test('el inicio lleva el diseno fijo y el puntero sigue igual', () => {
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
   assert.match(app, /shell--diseno/)
   assert.match(app, /className="reloj"/)
@@ -71,7 +72,7 @@ test('el diseno del inicio va detras del interruptor y no toca el puntero', () =
   // La cabecera no se aprieta y en 720p las dos filas caben sin scroll.
   assert.match(css, /\.shell--diseno \.top-actions\s*\{[^}]*flex-shrink: 0/)
   assert.match(css, /min-height: min\(228px, 26vh\)/)
-  // El reproductor va detras del mismo interruptor, sin tocar el puntero.
+  // El reproductor va con el mismo diseno, sin tocar el puntero.
   assert.match(css, /\.shell--diseno \.overlay \{/)
   assert.match(css, /\.shell--diseno \.player-box \{/)
   assert.doesNotMatch(css, /\.shell--diseno \.cursor/)
@@ -80,12 +81,11 @@ test('el diseno del inicio va detras del interruptor y no toca el puntero', () =
   assert.match(app, /node\.style\.transform = `translate3d\(\$\{point\.current\.x\}px/)
 })
 
-test('el panel manda la piel del mando por el canal', () => {
+test('el panel manda la piel del mando por el canal, siempre', () => {
   const cloud = readFileSync(join(src, 'cloud.ts'), 'utf8')
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
-  assert.match(cloud, /skin: \(on: boolean\) => void/)
-  assert.match(cloud, /t: 'skin', on: skinOn/)
-  assert.match(app, /roomRef\.current\?\.skin\(diseno\)/)
+  assert.match(cloud, /t: 'skin', on: true/)
+  assert.doesNotMatch(app, /\.skin\(/)
 })
 
 test('el volumen deja un aviso en la tele', () => {
