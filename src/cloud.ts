@@ -9,6 +9,8 @@ export type Command =
   | { k: 'media'; v: 'play' | 'pause' }
   | { k: 'text'; v: string }
   | { k: 'erase' }
+  | { k: 'home' }
+  | { k: 'scroll'; dy: number }
 
 export type Room = {
   send: (command: Command) => void
