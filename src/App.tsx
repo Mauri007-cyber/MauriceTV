@@ -97,6 +97,8 @@ export default function App() {
     url: string | null
     nueva: boolean
     portable: boolean
+    // Lo pone el kiosco si la ultima actualizacion no pudo ni lanzarse.
+    falloActualizar?: { mensaje: string; version: string; cuando: number } | null
   } | null>(null)
   const [actualizando, setActualizando] = useState(false)
 
@@ -885,6 +887,12 @@ export default function App() {
                 <button type="button" className="ghost" onClick={() => void mirarVersion()}>
                   Buscar ahora
                 </button>
+              )}
+              {version?.falloActualizar && (
+                <span className="muted small">
+                  · no pude lanzar la actualización a {version.falloActualizar.version}:{' '}
+                  {version.falloActualizar.mensaje}
+                </span>
               )}
             </div>
             {qr && (

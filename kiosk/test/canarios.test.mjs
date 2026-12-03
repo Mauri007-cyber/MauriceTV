@@ -49,3 +49,17 @@ test('las rutas que actuan solo se sirven a este PC', () => {
   assert.match(servidor, /405/)
   assert.match(servidor, /413/)
 })
+
+test('si el instalador no arranca, el kiosco no se cierra y el fallo se ve', () => {
+  // Antes salia igual y la tele se quedaba sin navegador y sin decir por que.
+  assert.match(servidor, /function lanzarInstalador\(lanzador, destino\)/)
+  assert.match(servidor, /if \(fallo\) \{/)
+  assert.match(servidor, /estado\.actualizacion = \{ mensaje: fallo, version, cuando: Date\.now\(\) \}/)
+  assert.match(servidor, /falloActualizar: estado\.actualizacion/)
+  // El navegador se cierra y el kiosco sale solo despues de lanzarlo bien.
+  const lanzar = servidor.indexOf('estado.actualizacion = {')
+  const matar = servidor.indexOf('navegador?.kill()')
+  assert.ok(lanzar > 0 && matar > lanzar, 'el navegador se cierra antes de saber si el instalador arranco')
+  // Y sin tapar el resolve de node:path, o el .cmd se lanza sin rutas.
+  assert.match(servidor, /new Promise\(\(terminar\) =>/)
+})

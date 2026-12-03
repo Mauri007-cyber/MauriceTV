@@ -72,7 +72,7 @@ let vigia = null
 
 // Lo ultimo que sabe el kiosco de las pantallas: el diagnostico lo cuenta sin
 // abrir una consola.
-const estado = { pantallas: [], tele: null, ventana: null }
+const estado = { pantallas: [], tele: null, ventana: null, actualizacion: null }
 
 function cerrarVigia() {
   if (!vigia) return
@@ -337,10 +337,35 @@ async function ultimaVersion(fuerza = false) {
   }
 }
 
+// Lanza el .cmd y espera a saber si arranco: null si salio y el error si no.
+// El 'error' del spawn no puede quedar sin capturar o el kiosco se cae solo.
+function lanzarInstalador(lanzador, destino) {
+  // Ojo: el parametro se llama terminar porque 'resolve' es el de node:path
+  // (taparlo lanzaba el .cmd sin rutas y apuntaba un error falso).
+  return new Promise((terminar) => {
+    let hijo
+    try {
+      hijo = spawn('cmd', ['/c', resolve(lanzador), resolve(destino)], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+    } catch (error) {
+      terminar(String(error))
+      return
+    }
+    hijo.once('error', (error) => terminar(String(error)))
+    hijo.once('spawn', () => {
+      hijo.unref()
+      terminar(null)
+    })
+  })
+}
+
 // Se instala solo (Inno silencioso): se baja el setup, se lanza sin ventanas y
 // el kiosco se cierra para que el instalador pueda pisar node.exe. El propio
 // instalador vuelve a abrir MauriceTV al acabar ([Run] con Check: WizardSilent).
-async function instalar(url) {
+async function instalar(url, version) {
   if (PORTABLE) {
     console.log('portable: no me instalo sola; hay una version nueva para bajar a mano')
     return false
@@ -370,20 +395,24 @@ async function instalar(url) {
       'del "%~f0"',
     ].join('\r\n') + '\r\n',
   )
-  // El navegador tambien se cierra: si no, queda una ventana con el panel muerto
-  // y el instalador abre una segunda al acabar.
+  // Si el .cmd no arranca, el kiosco se queda vivo y apunta el fallo: antes salia
+  // igual y la tele se quedaba sin navegador y sin decir por que.
+  const fallo = await lanzarInstalador(lanzador, destino)
+  if (fallo) {
+    estado.actualizacion = { mensaje: fallo, version, cuando: Date.now() }
+    console.error('no pude lanzar el instalador:', fallo)
+    return false
+  }
+  estado.actualizacion = null
+  // Con el .cmd ya lanzado (espera unos segundos antes de abrir el setup) se
+  // cierra el navegador: si no, queda una ventana con el panel muerto y el
+  // instalador abre una segunda al acabar. El kiosco se cierra para que el
+  // instalador pueda pisar node.exe.
   try {
     navegador?.kill()
   } catch {
     /* ya cerrado */
   }
-  const hijo = spawn('cmd', ['/c', resolve(lanzador), resolve(destino)], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
-  })
-  hijo.on('error', (error) => console.error('no pude lanzar el instalador:', String(error)))
-  hijo.unref()
   setTimeout(() => {
     cerrarVigia()
     process.exit(0)
@@ -395,7 +424,7 @@ async function buscarActualizacion() {
   const ultima = await ultimaVersion()
   if (!ultima || !masNueva(ultima.version, VERSION)) return
   console.log(`hay ${ultima.version} (instalada ${VERSION})`)
-  await instalar(ultima.url)
+  await instalar(ultima.url, ultima.version)
 }
 
 // --- servidor estatico del panel -------------------------------------------
@@ -460,13 +489,16 @@ const server = createServer(async (req, res) => {
         mirado: cacheVersion.cuando > 0,
         sinMirar: cacheVersion.cuando > 0 && !ultima,
         portable: PORTABLE,
+        // Si la ultima actualizacion no pudo ni lanzarse (permisos, antivirus),
+        // aqui va el motivo: Ajustes lo ensena y el kiosco sigue vivo.
+        falloActualizar: estado.actualizacion,
       }),
     )
     return
   }
   if (url.pathname === '/actualizar' && req.method === 'POST') {
     const ultima = await ultimaVersion(true)
-    const hecha = Boolean(ultima && masNueva(ultima.version, VERSION) && (await instalar(ultima.url)))
+    const hecha = Boolean(ultima && masNueva(ultima.version, VERSION) && (await instalar(ultima.url, ultima.version)))
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ ok: hecha, version: ultima?.version ?? null, portable: PORTABLE, url: ultima?.url ?? null }))
     return

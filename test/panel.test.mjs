@@ -43,3 +43,9 @@ test('el QR va por encima del intro y el puntero por encima del QR', () => {
   assert.ok(encimaDelIntro && Number(encimaDelIntro[1]) > 50, 'el QR tiene que ir por encima del intro')
   assert.ok(puntero && Number(puntero[1]) > Number(encimaDelIntro[1]), 'el puntero tiene que ir por encima del QR')
 })
+
+test('Ajustes ensena el fallo si la actualizacion no pudo ni lanzarse', () => {
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /falloActualizar/)
+  assert.match(app, /no pude lanzar la actualización a/)
+})

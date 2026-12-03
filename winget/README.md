@@ -3,17 +3,9 @@
 Copia lista para [winget-pkgs](https://github.com/microsoft/winget-pkgs). Cuando se
 mergee: `winget install MauriceTV.MauriceTV` y `winget upgrade MauriceTV.MauriceTV`.
 
-Hay tres versiones preparadas, porque winget solo acepta **una versión por PR**:
-
-| Versión | Carpeta | Sha256 del setup | Nota |
-| --- | --- | --- | --- |
-| 1.1.10 | `manifests/m/MauriceTV/MauriceTV/1.1.10/` | `6F23889EF61DD0E50E3E25685789F87437FE4AC9A8332143EFD12568412E75F2` | sin `AVISOS.txt` |
-| 1.1.11 | `manifests/m/MauriceTV/MauriceTV/1.1.11/` | `94C150B63287C459BB05305E0FCDADC8FC5354C3A114717E9C06641989C935D8` | `AVISOS.txt`, pero con 39 licencias |
-| 1.1.12 | `manifests/m/MauriceTV/MauriceTV/1.1.12/` | `498D30BE25C9808C83CC0088A981BD66D7DEB7B79D0B57DCF8D71A4E45422B3C` | **recomendada**: `AVISOS.txt` solo con lo que va en el bundle |
-
-Recomendada la **1.1.12**: es la última y la que lleva los avisos de licencia bien.
-Sigue los pasos con su carpeta (para otra versión futura, `wingetcreate update
-MauriceTV.MauriceTV -u <url> -v X.Y.Z --submit` lo genera solo).
+Winget acepta **una versión por PR**: usa la carpeta de la versión que quieras
+publicar, o genera la de la última con `node winget/crear.mjs <versión>`, que
+imprime también los comandos del PR.
 
 | Dato | Valor |
 | --- | --- |
