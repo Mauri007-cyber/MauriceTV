@@ -1,9 +1,8 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.7** (instalador + zip en la release). Los seis fixes pendientes de
-la revision ya estan dentro (ver abajo), y esto es el orden de lo que queda: seis
-pasos que cubren los diez follow-ups, agrupados para no dar mas vueltas de las
-necesarias.
+Estado: **1.1.10**. Los seis fixes de la revision y el Paso 6 estan cerrados
+(pruebas en CI y rutas del kiosco protegidas); lo que queda de los diez
+follow-ups es el orden de abajo.
 
 ## Lo que ya quedo cerrado en 1.1.7
 - El QR no se esconde en teles pequenas y se ve desde el primer segundo (encima
@@ -52,11 +51,13 @@ Cubre: follow-up 4.
   boton por monitor; el selector se ve siempre, aunque haya una sola pantalla.
 Cubre: follow-up 5.
 
-## Paso 6 - Robustez y pruebas
-- `Origin: 127.0.0.1` y metodo en `/actualizar` y `/pantalla` (hoy cualquier web
-  del PC podria dispararlos), y limite de tamano del POST.
-- `node --test` para las funciones puras del kiosco (`masNueva`, `leerPantallas`,
-  `elegirPantalla`) y Vitest para el panel, en CI: hoy solo `tsc` y build, y el
-  `.wrap` muerto habria salido.
-- Orden de foco de los botones nuevos de Ajustes para la cruceta del mando.
+## Paso 6 - Robustez y pruebas (cerrado en 1.1.10)
+- Hecho: solo este PC puede tocar las rutas que actuan. `Origin` tiene que ser
+  127.0.0.1 o localhost, solo POST en `/actualizar` y `/pantalla`, y cuerpo
+  limitado a 1 KB (413). Probado en vivo: web ajena 403, GET 405, POST de 2 KB 413.
+- Hecho: `node --test` con las funciones puras en `kiosk/lib.mjs`, canarios del
+  kiosco y pruebas del panel, todo en CI en cada push (`.github/workflows/ci.yml`).
+- Queda solo lo visual: el orden de foco de los botones de Ajustes con la
+  cruceta. El orden del DOM ya es el de la pantalla (diagnostico -> Ver en ->
+  Actualizar -> Buscar ahora); las flechas dentro de Ajustes se miran en el Paso 3.
 Cubre: follow-ups 6, 9 y 10.

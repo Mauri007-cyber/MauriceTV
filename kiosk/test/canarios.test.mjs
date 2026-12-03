@@ -39,3 +39,13 @@ test('el instalador escribe instalado.txt y reabre la tele tras instalar en sile
   assert.match(instalador, /instalado\.txt/)
   assert.match(instalador, /Check: WizardSilent/)
 })
+
+test('las rutas que actuan solo se sirven a este PC', () => {
+  // Cualquier web abierta en el navegador de la tele podia hacer POST a
+  // 127.0.0.1 y cerrar MauriceTV para lanzar el instalador.
+  assert.match(servidor, /function esDelPropioPC\(req\)/)
+  assert.match(servidor, /!esDelPropioPC\(req\)/)
+  assert.match(servidor, /'127\.0\.0\.1', 'localhost'/)
+  assert.match(servidor, /405/)
+  assert.match(servidor, /413/)
+})

@@ -400,8 +400,37 @@ async function buscarActualizacion() {
 
 // --- servidor estatico del panel -------------------------------------------
 
+// Solo el propio PC puede tocar el kiosco: cualquier web abierta en el navegador
+// de la tele podia hacer POST a 127.0.0.1 y cerrar MauriceTV para lanzar el
+// instalador (CSRF contra localhost). Un formulario de otra web tampoco puede
+// mandar content-type JSON sin preflight, asi que cerrar por ahi no se puede.
+function esDelPropioPC(req) {
+  const origen = req.headers.origin
+  if (origen) {
+    try {
+      const { hostname } = new URL(origen)
+      if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(hostname)) return false
+    } catch {
+      return false
+    }
+  }
+  const tipo = String(req.headers['content-type'] ?? '')
+  return !tipo || tipo.includes('application/json')
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`)
+  const soloLocal = url.pathname === '/actualizar' || url.pathname === '/pantalla' || url.pathname === '/diagnostico'
+  if (soloLocal && !esDelPropioPC(req)) {
+    res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end('solo desde este PC')
+    return
+  }
+  if ((url.pathname === '/actualizar' || url.pathname === '/pantalla') && req.method !== 'POST') {
+    res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' })
+    res.end('solo POST')
+    return
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ ok: true, cdp: Boolean(browserWs), app: Boolean(appTarget) }))
@@ -445,7 +474,16 @@ const server = createServer(async (req, res) => {
   // El panel elige en qué monitor se ve: el kiosco mueve la ventana allí.
   if (url.pathname === '/pantalla' && req.method === 'POST') {
     let cuerpo = ''
-    for await (const trozo of req) cuerpo += trozo
+    for await (const trozo of req) {
+      cuerpo += trozo
+      // 1 KB sobra para {x,y}: mas que eso no lo manda el panel.
+      if (cuerpo.length > 1024) {
+        res.writeHead(413, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end('cuerpo demasiado grande')
+        req.destroy()
+        return
+      }
+    }
     let pedido = {}
     try {
       pedido = JSON.parse(cuerpo || '{}')
