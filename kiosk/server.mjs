@@ -209,6 +209,23 @@ function vigilarPantallas() {
   })
 }
 
+// CSP del panel: scripts propios y los tres reproductores que ya usa. Si un
+// reproductor cambia de dominio se ve en la consola y se anade aqui.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://www.youtube.com https://s.ytimg.com https://player.twitch.tv https://open.spotify.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: https:",
+  "connect-src 'self' ws: wss: https:",
+  "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://open.spotify.com",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join('; ')
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -673,6 +690,7 @@ const server = createServer(async (req, res) => {
     // la pueden leer (HttpOnly/SameSite) y sin ella el /agent da 403.
     cabeceras['set-cookie'] = `mtv=${TOKEN}; Path=/; HttpOnly; SameSite=Strict`
     cabeceras['cache-control'] = 'no-store'
+    cabeceras['content-security-policy'] = CSP
   }
   res.writeHead(200, cabeceras)
   createReadStream(file).pipe(res)
@@ -1027,6 +1045,39 @@ const FOCUS_SCRIPT = `(() => {
   report()
 })()`
 
+// Aviso de volumen dentro de la pagina abierta: el nivel real no se puede
+// leer, asi que se dice la accion (subir, bajar, silenciar), no un numero.
+const VOLUME_SCRIPT = `(() => {
+  if (window.__mtvVolumen) return
+  const box = document.createElement('div')
+  box.id = '__mtv_volumen'
+  box.setAttribute('aria-hidden', 'true')
+  box.style.cssText = [
+    'position:fixed',
+    'top:28px',
+    'right:28px',
+    'z-index:2147483647',
+    'padding:12px 18px',
+    'border-radius:14px',
+    'background:rgba(8,12,22,.88)',
+    'color:#eef2f8',
+    'font:600 16px/1.2 system-ui,Segoe UI,sans-serif',
+    'border:1px solid rgba(94,231,255,.45)',
+    'box-shadow:0 10px 30px rgba(0,0,0,.5)',
+    'opacity:0',
+    'transition:opacity 160ms ease',
+    'pointer-events:none',
+  ].join(';')
+  document.documentElement.appendChild(box)
+  let timer = 0
+  window.__mtvVolumen = (dir) => {
+    box.textContent = dir === 'up' ? 'Volumen +' : dir === 'down' ? 'Volumen -' : 'Silencio'
+    box.style.opacity = '1'
+    clearTimeout(timer)
+    timer = setTimeout(() => { box.style.opacity = '0' }, 1200)
+  }
+})()`
+
 function onBinding(params) {
   if (params?.name !== 'mtvFoco') return
   try {
@@ -1042,6 +1093,8 @@ async function hookFocus() {
     await cdp('Runtime.addBinding', { name: 'mtvFoco' })
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FOCUS_SCRIPT })
     await cdp('Runtime.evaluate', { expression: FOCUS_SCRIPT })
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: VOLUME_SCRIPT })
+    await cdp('Runtime.evaluate', { expression: VOLUME_SCRIPT })
   } catch {
     /* sin foco el mando sigue funcionando */
   }
@@ -1054,6 +1107,14 @@ const VOLUME_KEYS = { up: 175, down: 174, mute: 173 }
 async function volume(direction) {
   const code = VOLUME_KEYS[direction]
   if (!code) return
+  // El aviso va antes de pulsar: si el antivirus tarda, ya se ve el OSD.
+  try {
+    await cdp('Runtime.evaluate', {
+      expression: `window.__mtvVolumen && window.__mtvVolumen(${JSON.stringify(direction)})`,
+    })
+  } catch {
+    /* sin OSD el volumen sigue */
+  }
   if (process.platform === 'win32') {
     // En Windows el volumen es del sistema. WScript.Shell no manda las teclas
     // multimedia (no hacen nada): se pulsan con keybd_event de user32, que si

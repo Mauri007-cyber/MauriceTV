@@ -505,6 +505,21 @@ select:focus {
   background: rgba(94, 231, 255, 0.12);
 }
 
+.volumen {
+  position: fixed;
+  top: 26px;
+  right: 26px;
+  /* Por encima del QR y del puntero: el aviso no se tapa. */
+  z-index: 80;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(94, 231, 255, 0.45);
+  background: rgba(8, 12, 22, 0.9);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
 .toast {
   position: fixed;
   left: 50%;
