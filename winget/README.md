@@ -51,8 +51,18 @@ MauriceTV.MauriceTV -u <url> -v X.Y.Z --submit` lo genera solo).
 
 ## Para la siguiente versión
 
-- Cambiar `PackageVersion` en los tres ficheros y, en el `.installer.yaml`,
-  `InstallerUrl` y `InstallerSha256` (el sha del `MauriceTV-X.Y.Z-setup.exe`).
+- Con el script, que saca el sha256 del instalador de la propia release:
+
+  ```bash
+  node winget/crear.mjs 1.1.13              # baja el setup y calcula el sha256
+  node winget/crear.mjs 1.1.13 --sha <sha>  # si ya lo tienes, sin bajar 24 MB
+  node winget/crear.mjs 1.1.13 --forzar     # rehacer una carpeta que ya existe
+  ```
+
+  No publica nada: escribe los tres YAML y te imprime los comandos del PR. Si la
+  release no existe, lo dice y no toca nada.
+- A mano sería cambiar `PackageVersion` en los tres ficheros y, en el
+  `.installer.yaml`, `InstallerUrl` y `InstallerSha256`.
 - En Windows se puede validar antes de subir:
   `winget validate --manifest .\winget\manifests\m\MauriceTV\MauriceTV\1.1.12`
   y probar con `winget install --manifest ...`.
