@@ -1,17 +1,20 @@
 // Avisos de licencias de terceros que viajan dentro del instalador.
-// Uso, desde la raiz del repo y con el panel ya instalado (npm install):
-//   node kiosk/avisos.mjs stage/AVISOS.txt
-// Coge el arbol de dependencias de produccion, el LICENSE de Node (el node.exe
-// que se empaqueta) y el aviso de marcas. Si un paquete no trae su LICENSE,
-// falla: mejor enterarse aqui que publicar el instalador sin sus avisos.
-// El segundo argumento es opcional: ruta al LICENSE de Node (para probarlo a
-// mano fuera de Windows, donde no esta al lado del node.exe).
-import { execFileSync } from 'node:child_process'
+//
+// Uso, desde la raiz del repo y con el panel compilado con sourcemaps:
+//   npx vite build --sourcemap --outDir .avisos
+//   node kiosk/avisos.mjs stage/AVISOS.txt .avisos [ruta al LICENSE de Node]
+//
+// La lista sale de los `sources` del sourcemap: son exactamente los modulos que
+// Vite metio en el bundle. Antes salia de `npm ls --prod`, que arrastraba las
+// dependencias de la CLI de qrcode (yargs y compania) que no van dentro.
+// Si no hay sourcemaps, falla en vez de inventarse la lista.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-const salida = resolve(process.argv[2] ?? 'stage/AVISOS.txt')
 const raiz = process.cwd()
+const salida = resolve(process.argv[2] ?? 'stage/AVISOS.txt')
+const dirMapas = resolve(process.argv[3] ?? 'dist')
+const rutaNode = process.argv[4] ?? dirname(process.execPath)
 
 function leerLicencia(ruta) {
   if (!ruta || !existsSync(ruta)) return null
@@ -31,32 +34,60 @@ function datosPaquete(dir) {
   }
 }
 
-let listado = ''
-try {
-  listado = execFileSync('npm', ['ls', '--prod', '--all', '--parseable'], {
-    cwd: raiz,
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  })
-} catch (error) {
-  // npm ls sale con 1 si hay algo raro, pero su salida sigue sirviendo.
-  listado = String(error.stdout ?? '')
+// Paquete al que pertenece un modulo, mirando su ruta: node_modules/<pkg>/...
+function paqueteDeModulo(rutaModulo) {
+  const normal = String(rutaModulo).split('\\').join('/')
+  const marca = 'node_modules/'
+  const corte = normal.lastIndexOf(marca)
+  if (corte < 0) return null
+  const partes = normal.slice(corte + marca.length).split('/')
+  if (!partes[0]) return null
+  return partes[0].startsWith('@') ? `${partes[0]}/${partes[1]}` : partes[0]
 }
-const rutas = [
-  ...new Set(
-    listado
-      .split(/\r?\n/)
-      .map((linea) => linea.trim())
-      .filter((linea) => linea && linea !== raiz && linea.includes('node_modules')),
-  ),
-].sort()
+
+function ficherosMapa(dir) {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { recursive: true })
+    .map((entrada) => join(dir, String(entrada)))
+    .filter((ruta) => statSync(ruta).isFile() && ruta.endsWith('.js.map'))
+    .sort()
+}
+
+const mapas = ficherosMapa(dirMapas)
+if (!mapas.length) {
+  console.error(`no hay sourcemaps en ${dirMapas}: compila antes con "npx vite build --sourcemap --outDir ${dirMapas}"`)
+  process.exit(1)
+}
+
+const dentro = new Set()
+for (const fichero of mapas) {
+  let mapa
+  try {
+    mapa = JSON.parse(readFileSync(fichero, 'utf8'))
+  } catch (error) {
+    console.error(`no pude leer ${fichero}:`, String(error))
+    process.exit(1)
+  }
+  for (const fuente of mapa.sources ?? []) {
+    const nombre = paqueteDeModulo(fuente)
+    if (nombre) dentro.add(nombre)
+  }
+}
+
+if (!dentro.size) {
+  console.error('el bundle no trae nada de node_modules: ¿compilaste el panel?')
+  process.exit(1)
+}
 
 const partes = []
 const sinLicencia = []
-for (const dir of rutas) {
+for (const nombre of [...dentro].sort()) {
+  const dir = join(raiz, 'node_modules', nombre)
   const datos = datosPaquete(dir)
-  if (!datos) continue
+  if (!datos) {
+    sinLicencia.push(`${nombre} (no encuentro node_modules/${nombre})`)
+    continue
+  }
   const texto = leerLicencia(dir)
   if (!texto) {
     sinLicencia.push(`${datos.nombre}@${datos.version}`)
@@ -66,7 +97,6 @@ for (const dir of rutas) {
 }
 
 // Node va dentro del instalador y su LICENSE esta al lado del node.exe que compila.
-const rutaNode = process.argv[3] ?? dirname(process.execPath)
 const textoNode = leerLicencia(rutaNode)
 if (!textoNode) {
   console.error('no encontre el LICENSE de Node en', rutaNode)
@@ -76,10 +106,6 @@ partes.unshift(`--- node@${process.version} (MIT) ---\n\n${textoNode}`)
 
 if (sinLicencia.length) {
   console.error('faltan licencias de:', sinLicencia.join(', '))
-  process.exit(1)
-}
-if (partes.length < 3) {
-  console.error('no encontre el arbol de dependencias (¿falta npm install?)')
   process.exit(1)
 }
 
@@ -97,4 +123,4 @@ Generado el ${new Date().toISOString().slice(0, 10)}.
 `
 
 writeFileSync(salida, `${cabecera}\n${partes.join('\n\n')}\n`, 'utf8')
-console.log(`avisos: ${salida} (${partes.length} librerias)`)
+console.log(`avisos: ${salida} (${partes.length} librerias, de ${mapas.length} sourcemaps)`)

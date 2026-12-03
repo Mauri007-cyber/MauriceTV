@@ -3,3 +3,6 @@ dist
 .vercel
 .DS_Store
 *.local
+
+# build aparte solo para sacar los sourcemaps de AVISOS.txt
+.avisos/

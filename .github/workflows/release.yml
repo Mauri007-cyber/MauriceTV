@@ -55,11 +55,13 @@ jobs:
           Get-ChildItem stage | Select-Object Name, Length
 
       # Avisos de licencias (MIT/Apache) de lo que va dentro: los pide la propia
-      # licencia al distribuir el binario. El script falla si falta alguna.
+      # licencia al distribuir el binario. La lista sale del sourcemap de un
+      # build aparte, asi que solo entra lo que de verdad lleva el bundle.
       - name: Avisos de licencias
         shell: pwsh
         run: |
-          node kiosk/avisos.mjs stage/AVISOS.txt
+          npx vite build --sourcemap --outDir .avisos
+          node kiosk/avisos.mjs stage/AVISOS.txt .avisos
           Get-Content stage/AVISOS.txt -TotalCount 8
 
       - name: Instalador (Inno Setup)
