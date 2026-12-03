@@ -379,6 +379,21 @@ export default function App() {
         if (kioskOpen) kioskRef.current?.erase()
         return
       }
+      // Inicio: cierra la web del kiosco o sale del reproductor y deja la parrilla.
+      if (command.k === 'home') {
+        if (kioskOpen) {
+          kioskRef.current?.close()
+          return
+        }
+        setPinFocus(null)
+        setOverlay(null)
+        setView('home')
+        return
+      }
+      if (command.k === 'scroll') {
+        if (kioskOpen) kioskRef.current?.scroll(command.dy)
+        return
+      }
       if (command.k === 'key') {
         if (command.v === 'Backspace') {
           if (kioskOpen) {
