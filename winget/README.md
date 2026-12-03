@@ -1,15 +1,23 @@
 # Manifiesto de winget para MauriceTV
 
-Copia lista para [winget-pkgs](https://github.com/microsoft/winget-pkgs) de la
-**1.1.11**. Cuando se mergee: `winget install MauriceTV.MauriceTV` y
-`winget upgrade MauriceTV.MauriceTV`.
+Copia lista para [winget-pkgs](https://github.com/microsoft/winget-pkgs). Cuando se
+mergee: `winget install MauriceTV.MauriceTV` y `winget upgrade MauriceTV.MauriceTV`.
+
+Hay dos versiones preparadas, porque winget solo acepta **una versión por PR**:
+
+| Versión | Carpeta | Sha256 del setup | Nota |
+| --- | --- | --- | --- |
+| 1.1.10 | `manifests/m/MauriceTV/MauriceTV/1.1.10/` | `6F23889EF61DD0E50E3E25685789F87437FE4AC9A8332143EFD12568412E75F2` | la que pediste |
+| 1.1.11 | `manifests/m/MauriceTV/MauriceTV/1.1.11/` | `94C150B63287C459BB05305E0FCDADC8FC5354C3A114717E9C06641989C935D8` | lleva `AVISOS.txt` con las licencias |
+
+Elige una y sigue los pasos con su carpeta. La 1.1.12 (avisos corregidos) sale de
+copiar la carpeta y cambiar tres valores; o directamente con `wingetcreate`.
 
 | Dato | Valor |
 | --- | --- |
 | `PackageIdentifier` | `MauriceTV.MauriceTV` |
 | `InstallerType` | `inno` (el `.exe` es Inno Setup) |
 | `Scope` | `user` (se instala en el perfil, sin administrador) |
-| `InstallerSha256` | `94C150B63287C459BB05305E0FCDADC8FC5354C3A114717E9C06641989C935D8` |
 | `ProductCode` | `{7C1E4B36-2A5D-4C8E-9F31-6D0A2B5E7C11}_is1` (AppId de Inno + `_is1`) |
 
 ## Pasos del PR (tu cuenta, una vez)
