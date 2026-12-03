@@ -445,7 +445,9 @@ select:focus {
   position: fixed;
   right: 26px;
   bottom: 26px;
-  z-index: 8;
+  /* Por encima del intro (50): al encender sin mando, el QR se ve desde el
+     primer segundo en vez de esperar 3 s a la firma. */
+  z-index: 60;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -480,7 +482,7 @@ select:focus {
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 30;
+  z-index: 70;
   width: 22px;
   height: 22px;
   pointer-events: none;
@@ -596,7 +598,9 @@ select:focus {
   .pair code {
     display: none;
   }
-  .wrap {
+  /* El panel usa .stage (no .wrap): sin este hueco el QR compacto tapa la
+     ultima tarjeta en teles de 1366x768. */
+  .stage {
     padding-bottom: 150px;
   }
 }

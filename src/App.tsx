@@ -846,7 +846,13 @@ export default function App() {
             <div className="row">
               <span className="muted small">
                 {version
-                  ? `Versión ${version.actual}${version.nueva ? ` · hay ${version.ultima}` : ' · al día'}`
+                  ? `Versión ${version.actual}${
+                      version.nueva
+                        ? ` · hay ${version.ultima}`
+                        : version.ultima
+                          ? ' · al día'
+                          : ' · sin poder mirar'
+                    }`
                   : 'Versión: sin kiosco'}
               </span>
               {version?.nueva && (

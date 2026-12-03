@@ -323,19 +323,36 @@ function leerVersion() {
 const VERSION = leerVersion()
 const ULTIMA_URL = 'https://api.github.com/repos/Mauri007-cyber/MauriceTV/releases/latest'
 
-async function ultimaVersion() {
+// La API sin token da 60 consultas por hora por IP: se guarda el resultado
+// 6 h y, si la consulta falla, se reintenta antes (5 min) pero se avisa en vez
+// de dejarlo en null sin decir nada.
+const CACHE_MS = 6 * 60 * 60 * 1000
+const FALLO_MS = 5 * 60 * 1000
+const cacheVersion = { cuando: 0, datos: null, fallo: false }
+
+async function ultimaVersion(fuerza = false) {
+  const edad = Date.now() - cacheVersion.cuando
+  const vale = cacheVersion.cuando > 0 && edad < (cacheVersion.fallo ? FALLO_MS : CACHE_MS)
+  if (!fuerza && vale) return cacheVersion.datos
   try {
     const respuesta = await fetch(ULTIMA_URL, {
       headers: { accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(8000),
     })
-    if (!respuesta.ok) return null
+    if (!respuesta.ok) throw new Error(`GitHub ${respuesta.status}`)
     const release = await respuesta.json()
     const version = String(release.tag_name ?? '').replace(/^v/, '')
     const setup = (release.assets ?? []).find((asset) => /setup\.exe$/.test(asset.name))
-    if (!version || !setup) return null
-    return { version, url: setup.browser_download_url }
-  } catch {
+    if (!version || !setup) throw new Error('la release no trae instalador')
+    cacheVersion.cuando = Date.now()
+    cacheVersion.datos = { version, url: setup.browser_download_url }
+    cacheVersion.fallo = false
+    return cacheVersion.datos
+  } catch (error) {
+    console.error('no pude mirar la ultima version:', String(error))
+    cacheVersion.cuando = Date.now()
+    cacheVersion.datos = null
+    cacheVersion.fallo = true
     return null
   }
 }
@@ -363,16 +380,22 @@ async function instalar(url) {
   console.log(`actualizando: ${url} (${datos.length} bytes)`)
   // resolve: Windows busca un .exe suelto en el PATH, no en el directorio; y el
   // 'error' del spawn no puede quedar sin capturar o el kiosco se cae solo.
-  const hijo = spawn(resolve(destino), ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], {
-    detached: true,
-    stdio: 'ignore',
-  })
+  // El kiosco se cierra ANTES de instalar: si sigue vivo, el instalador no
+  // puede pisar node.exe y falla. Un .cmd espera unos segundos y lanza el
+  // setup en silencio; al acabar, el [Run] del instalador vuelve a abrir la
+  // tele (Check: WizardSilent).
+  const lanzador = join(process.env.TEMP || process.env.TMP || '.', 'MauriceTV-actualizar.cmd')
+  writeFileSync(
+    lanzador,
+    `@echo off\r\nping -n 4 127.0.0.1 >nul\r\nstart "" /wait "${resolve(destino)}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART\r\n`,
+  )
+  const hijo = spawn('cmd', ['/c', resolve(lanzador)], { detached: true, stdio: 'ignore', windowsHide: true })
   hijo.on('error', (error) => console.error('no pude lanzar el instalador:', String(error)))
   hijo.unref()
   setTimeout(() => {
     cerrarVigia()
     process.exit(0)
-  }, 1500)
+  }, 500)
   return true
 }
 
@@ -413,12 +436,14 @@ const server = createServer(async (req, res) => {
         ultima: ultima?.version ?? null,
         url: ultima?.url ?? null,
         nueva: Boolean(ultima && masNueva(ultima.version, VERSION)),
+        mirado: cacheVersion.cuando > 0,
+        sinMirar: cacheVersion.cuando > 0 && !ultima,
       }),
     )
     return
   }
   if (url.pathname === '/actualizar' && req.method === 'POST') {
-    const ultima = await ultimaVersion()
+    const ultima = await ultimaVersion(true)
     const hecha = Boolean(ultima && masNueva(ultima.version, VERSION) && (await instalar(ultima.url)))
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ ok: hecha, version: ultima?.version ?? null }))
