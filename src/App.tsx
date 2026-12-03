@@ -6,6 +6,7 @@ import { mountPlayer } from './players'
 import type { MediaState, PlayerHandle } from './players'
 import { createKiosk } from './kiosk'
 import type { Kiosk } from './kiosk'
+import Core from './Core'
 import {
   newRoom,
   readRemoteBase,
@@ -23,6 +24,7 @@ type Overlay = { kind: 'app'; app: AppDef } | null
 const EMBED_KEY = 'salon.embed'
 const PINS_KEY = 'salon.pins'
 const RECENT_KEY = 'salon.recents'
+const DISENO_KEY = 'salon.diseno'
 
 function readEmbeds(): Record<string, string> {
   try {
@@ -48,6 +50,19 @@ function writeIds(key: string, ids: string[]): void {
   localStorage.setItem(key, JSON.stringify(ids))
 }
 
+// Interruptor de Ajustes: se queda puesto para la proxima vez que se abra.
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeFlag(key: string, value: boolean): void {
+  localStorage.setItem(key, value ? '1' : '0')
+}
+
 // dx/dy del mando: un NaN o un Infinity dejaba el puntero roto hasta
 // reiniciar; un valor raro cuenta como cero y el resto se acota.
 function paso(valor: number, tope: number): number {
@@ -57,6 +72,15 @@ function paso(valor: number, tope: number): number {
 function clockNow(): string {
   const now = new Date()
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
+// La fecha del diseno, en espanol: se repinta con la misma hora.
+function diaHoy(): string {
+  return new Date().toLocaleDateString('es-ES', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
 }
 
 const MEDIA_LABEL: Record<MediaState, string> = {
@@ -74,6 +98,9 @@ export default function App() {
   const [diag, setDiag] = useState('P2P: arrancando')
   const [remotes, setRemotes] = useState(0)
   const [view, setView] = useState<View>('home')
+  // Prueba del diseno nuevo: interruptor en Ajustes, apagado por defecto, para
+  // verlo y volver atras sin tocar la URL.
+  const [diseno, setDiseno] = useState(() => readFlag(DISENO_KEY))
   const [focus, setFocus] = useState(0)
   // Con la cruceta se sube a la estrella de la tarjeta: asi se fija sin puntero.
   const [pinFocus, setPinFocus] = useState<number | null>(null)
@@ -162,6 +189,14 @@ export default function App() {
       }
     }
     setOverlay({ kind: 'app', app })
+  }, [])
+
+  const probarDiseno = useCallback(() => {
+    setDiseno((value) => {
+      const next = !value
+      writeFlag(DISENO_KEY, next)
+      return next
+    })
   }, [])
 
   const notify = useCallback((text: string) => {
@@ -554,6 +589,11 @@ export default function App() {
     }
   }, [room])
 
+  // El mando lleva la misma piel mientras el interruptor este encendido.
+  useEffect(() => {
+    roomRef.current?.skin(diseno)
+  }, [diseno, room])
+
   const activeApp = overlay?.kind === 'app' ? overlay.app : null
 
   // Official player, so play/pause from the remote reaches real playback.
@@ -712,19 +752,27 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
+    <div className={`shell${diseno ? ' shell--diseno' : ''}`}>
       <main className="stage">
         <header className="top">
           <div className="brandline">
-            <div>
-              <div className="brand-row">
-                <span className="wordmark">MauriceTV</span>
-                <span className="clock">{now}</span>
+            {diseno ? (
+              <div>
+                <p className="reloj">{now}</p>
+                <p className="fecha">{diaHoy()}</p>
               </div>
-              <h1>Tu tele, en cualquier pantalla</h1>
-            </div>
+            ) : (
+              <div>
+                <div className="brand-row">
+                  <span className="wordmark">MauriceTV</span>
+                  <span className="clock">{now}</span>
+                </div>
+                <h1>Tu tele, en cualquier pantalla</h1>
+              </div>
+            )}
           </div>
           <div className="top-actions">
+            {diseno && <span className="wordmark">MauriceTV</span>}
             <div className={`pill${live ? ' is-on' : ''}`}>
               <span className="dot" />
               {live ? `En línea · ${remotes} mando${remotes === 1 ? '' : 's'}` : 'Conectando'}
@@ -794,6 +842,14 @@ export default function App() {
                       onMouseEnter={() => setFocus(index)}
                       onClick={() => openApp(app)}
                     >
+                      {diseno && focus === index && (
+                        <>
+                          <span className="hud hud--tl" aria-hidden="true" />
+                          <span className="hud hud--tr" aria-hidden="true" />
+                          <span className="hud hud--bl" aria-hidden="true" />
+                          <span className="hud hud--br" aria-hidden="true" />
+                        </>
+                      )}
                       <img src={app.logo} alt="" />
                       <span className="card-name">{app.name}</span>
                       {app.embeddable && <span className="card-hint">Reproductor propio</span>}
@@ -832,6 +888,23 @@ export default function App() {
               <button type="button" className="ghost" onClick={() => setView('home')}>
                 ← Volver a apps
               </button>
+            </div>
+            <div className="row">
+              <span className="muted small">Probar el diseño</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={diseno}
+                className={`switch${diseno ? ' is-on' : ''}`}
+                aria-label="Probar el diseño nuevo en el intro"
+                title="Probar el diseño"
+                onClick={probarDiseno}
+              >
+                <span className="switch-knob" aria-hidden="true" />
+              </button>
+              <span className="muted small">
+                Intro con el Núcleo · apagado se ve como siempre
+              </span>
             </div>
             <div className="row">
               <code>sala {room}</code>
@@ -970,7 +1043,9 @@ export default function App() {
         )}
       </main>
 
-      {qr && view === 'home' && remotes === 0 && (
+      {/* Nunca encima del reproductor: el QR tapaba el video y la barra de
+          YouTube. Al volver al panel aparece otra vez. */}
+      {qr && view === 'home' && !overlay && remotes === 0 && (
         <aside className="pair">
           <img src={qr} alt="Código QR para abrir el mando" width={168} height={168} />
           <div>
@@ -1126,8 +1201,11 @@ export default function App() {
       )}
 
       {intro && (
-        <div className="intro" aria-hidden="true">
+        <div className={`intro${diseno ? ' intro--diseno' : ''}`} aria-hidden="true">
           <strong className="intro-word">MauriceTV</strong>
+          {diseno && (
+            <Core estado={live ? (remotes > 0 ? 'en-linea' : 'sin-mando') : 'conectando'} />
+          )}
           <span className="intro-line" />
         </div>
       )}

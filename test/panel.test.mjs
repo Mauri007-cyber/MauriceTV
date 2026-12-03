@@ -52,6 +52,42 @@ test('olvidar mandos pide confirmacion y cambia la sala', () => {
   assert.match(app, /Mandos olvidados/)
 })
 
+test('la prueba del diseno es un interruptor de Ajustes, no ?diseno=1', () => {
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /Probar el diseño/)
+  assert.match(app, /role="switch"/)
+  assert.match(app, /readFlag\(DISENO_KEY\)/)
+  assert.match(app, /writeFlag\(DISENO_KEY, next\)/)
+  assert.doesNotMatch(app, /get\('diseno'\)/)
+})
+
+test('el diseno del inicio va detras del interruptor y no toca el puntero', () => {
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /shell--diseno/)
+  assert.match(app, /className="reloj"/)
+  assert.match(app, /className="wordmark">MauriceTV/)
+  assert.match(app, /className="hud hud--tl"/)
+  assert.match(css, /\.hud--br\s*\{/)
+  // La cabecera no se aprieta y en 720p las dos filas caben sin scroll.
+  assert.match(css, /\.shell--diseno \.top-actions\s*\{[^}]*flex-shrink: 0/)
+  assert.match(css, /min-height: min\(228px, 26vh\)/)
+  // El reproductor va detras del mismo interruptor, sin tocar el puntero.
+  assert.match(css, /\.shell--diseno \.overlay \{/)
+  assert.match(css, /\.shell--diseno \.player-box \{/)
+  assert.doesNotMatch(css, /\.shell--diseno \.cursor/)
+  assert.match(css, /@media \(max-height: 820px\)/)
+  // El puntero sigue igual: el diseno solo pinta, no mueve el foco.
+  assert.match(app, /node\.style\.transform = `translate3d\(\$\{point\.current\.x\}px/)
+})
+
+test('el panel manda la piel del mando por el canal', () => {
+  const cloud = readFileSync(join(src, 'cloud.ts'), 'utf8')
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(cloud, /skin: \(on: boolean\) => void/)
+  assert.match(cloud, /t: 'skin', on: skinOn/)
+  assert.match(app, /roomRef\.current\?\.skin\(diseno\)/)
+})
+
 test('el volumen deja un aviso en la tele', () => {
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
   assert.match(app, /setVolumen/)
