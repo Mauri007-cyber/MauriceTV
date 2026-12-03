@@ -63,3 +63,17 @@ test('si el instalador no arranca, el kiosco no se cierra y el fallo se ve', () 
   // Y sin tapar el resolve de node:path, o el .cmd se lanza sin rutas.
   assert.match(servidor, /new Promise\(\(terminar\) =>/)
 })
+
+test('si el antivirus retiene el .cmd, se reintenta el instalador una vez', () => {
+  // Defender puede bloquear el .cmd recien escrito: un solo fallo dejaba la
+  // tele sin actualizar aunque el segundo intento si habria arrancado.
+  assert.match(servidor, /async function lanzarConReintento\(lanzador, destino\)/)
+  assert.match(servidor, /const primero = await lanzarInstalador\(lanzador, destino\)/)
+  assert.match(servidor, /const segundo = await lanzarInstalador\(lanzador, destino\)/)
+  assert.match(servidor, /dos intentos/)
+  // Se rehace el .cmd antes del segundo intento (el antivirus pudo borrarlo).
+  const reintento = servidor.indexOf('async function lanzarConReintento')
+  const rehacer = servidor.indexOf('escribirLanzador(lanzador)', reintento)
+  const segundo = servidor.indexOf('const segundo = await lanzarInstalador')
+  assert.ok(rehacer > 0 && rehacer < segundo, 'el segundo intento usa un .cmd que pudo borrar el antivirus')
+})

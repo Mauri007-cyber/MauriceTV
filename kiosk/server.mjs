@@ -362,6 +362,38 @@ function lanzarInstalador(lanzador, destino) {
   })
 }
 
+// El .cmd se escribe en ASCII y la ruta le llega como %1: si el usuario tiene
+// acentos en el perfil (C:\Users\Jose), un .cmd en UTF-8 se lee mal y el
+// instalador no arranca. Se borra solo al terminar.
+function escribirLanzador(lanzador) {
+  writeFileSync(
+    lanzador,
+    [
+      '@echo off',
+      'ping -n 4 127.0.0.1 >nul',
+      'start "" /wait %1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+      'del "%~f0"',
+    ].join('\r\n') + '\r\n',
+  )
+}
+
+// El antivirus (Defender) puede retener el .cmd recien escrito y el spawn falla
+// con EACCES/EPERM. Se rehace el .cmd, se espera a que lo suelte y se prueba
+// una segunda vez; si tambien falla, el error queda para /version.
+async function lanzarConReintento(lanzador, destino) {
+  const primero = await lanzarInstalador(lanzador, destino)
+  if (!primero) return null
+  console.error('no pude lanzar el instalador, reintento una vez:', primero)
+  await new Promise((listo) => setTimeout(listo, 3000))
+  try {
+    escribirLanzador(lanzador)
+  } catch (error) {
+    return `${primero} (al reintentar no pude escribir el .cmd: ${String(error)})`
+  }
+  const segundo = await lanzarInstalador(lanzador, destino)
+  return segundo ? `${segundo} (dos intentos; el primero: ${primero})` : null
+}
+
 // Se instala solo (Inno silencioso): se baja el setup, se lanza sin ventanas y
 // el kiosco se cierra para que el instalador pueda pisar node.exe. El propio
 // instalador vuelve a abrir MauriceTV al acabar ([Run] con Check: WizardSilent).
@@ -382,22 +414,12 @@ async function instalar(url, version) {
   // puede pisar node.exe y falla. Un .cmd espera unos segundos y lanza el
   // setup en silencio; al acabar, el [Run] del instalador vuelve a abrir la
   // tele (Check: WizardSilent).
-  // El .cmd se escribe en ASCII y la ruta le llega como %1: si el usuario tiene
-  // acentos en el perfil (C:\Users\Jose), un .cmd en UTF-8 se lee mal y el
-  // instalador no arranca. Se borra solo al terminar.
   const lanzador = join(process.env.TEMP || process.env.TMP || '.', 'MauriceTV-actualizar.cmd')
-  writeFileSync(
-    lanzador,
-    [
-      '@echo off',
-      'ping -n 4 127.0.0.1 >nul',
-      'start "" /wait %1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
-      'del "%~f0"',
-    ].join('\r\n') + '\r\n',
-  )
+  escribirLanzador(lanzador)
   // Si el .cmd no arranca, el kiosco se queda vivo y apunta el fallo: antes salia
-  // igual y la tele se quedaba sin navegador y sin decir por que.
-  const fallo = await lanzarInstalador(lanzador, destino)
+  // igual y la tele se quedaba sin navegador y sin decir por que. El antivirus
+  // puede retener el .cmd recien escrito, asi que se reintenta una vez.
+  const fallo = await lanzarConReintento(lanzador, destino)
   if (fallo) {
     estado.actualizacion = { mensaje: fallo, version, cuando: Date.now() }
     console.error('no pude lanzar el instalador:', fallo)

@@ -1,8 +1,8 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.12**. Los seis fixes de la revision, el Paso 6 y los avisos de
-licencia estan cerrados; el Paso 4 esta preparado y espera el PR. Lo que queda de
-los diez follow-ups es el orden de abajo.
+Estado: **1.1.14**. Los seis fixes de la revision, el Paso 6 y los avisos de
+licencia estan cerrados; el Paso 4 tiene la accion lista y espera tu primer PR.
+Lo que queda de los diez follow-ups es el orden de abajo.
 
 ## Lo que ya quedo cerrado en 1.1.7
 - El QR no se esconde en teles pequenas y se ve desde el primer segundo (encima
@@ -15,7 +15,7 @@ los diez follow-ups es el orden de abajo.
   lo dice (`sinMirar`) en vez de fingir que esta al dia.
 - `public/giro.html` del mando queda igual que el del repositorio.
 
-## Lo que se cerro despues (1.1.8 - 1.1.12)
+## Lo que se cerro despues (1.1.8 - 1.1.14)
 - 1.1.8: el QR se ve en teles pequenas y desde el primer segundo, el portable solo
   avisa con el enlace y Ajustes tiene "Buscar ahora".
 - 1.1.9: funciones puras en `kiosk/lib.mjs` con `node --test` y CI; el `.cmd` de la
@@ -29,11 +29,17 @@ los diez follow-ups es el orden de abajo.
 - 1.1.12: `AVISOS.txt` solo lista lo que de verdad va en el bundle (sale del
   sourcemap del build), asi que fuera `yargs` y la CLI de qrcode: 10 apartados en
   vez de 39.
+- 1.1.13: si el instalador no se puede lanzar, el kiosco sigue vivo y el fallo se
+  ve en `/version` y Ajustes; el navegador se cierra y el kiosco sale solo cuando
+  el `.cmd` arranco de verdad (y el error de lanzarlo ya no se escapa).
+- 1.1.14: si el antivirus retiene el `.cmd` recien escrito, se rehace y se
+  reintenta el instalador una vez; y cada release abre el PR de winget sola si ya
+  hay una version en winget-pkgs y el secreto `WINGET_TOKEN`.
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
-- Instalar la ultima (1.1.12) en el PC, abrir MauriceTV y esperar 20 s: si hay
+- Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay
   otra, debe bajarla, cerrarse, instalarse y volver a abrir sola; Ajustes tiene
-  que decir "Version 1.1.12 - al dia".
+  que decir que esta al dia.
 - Si no lo hace: mirar `%TEMP%\MauriceTV-actualizar.cmd`, si existe
   `%TEMP%\MauriceTV-setup.exe`, y el log del kiosco.
 - Decidir el portable: hoy, si ve una version nueva, instala la de instalador
@@ -56,14 +62,20 @@ Cubre: follow-ups 2 y 8.
 - Revision visual general del panel y del mando (tipografia, foco, contraste).
 Cubre: follow-up 3.
 
-## Paso 4 - Reparto (winget) - preparado, falta tu PR
+## Paso 4 - Reparto (winget) - accion lista, falta tu primer PR
 - Hecho: manifiestos en `winget/manifests/m/MauriceTV/MauriceTV/` para la 1.1.10,
-  la 1.1.11 y la 1.1.12 (`MauriceTV.MauriceTV`, `inno`, `Scope: user`, el
-  ProductCode de Inno y el sha256 de cada setup), con los pasos del PR en
-  `winget/README.md`. Los YAML estan validados; `winget validate` y el bot de
+  la 1.1.11, la 1.1.12 y la 1.1.13 (`MauriceTV.MauriceTV`, `inno`, `Scope: user`,
+  el ProductCode de Inno y el sha256 de cada setup), con los pasos del primer PR
+  en `winget/README.md`. Los YAML estan validados; `winget validate` y el bot de
   verdad necesitan Windows y el PR.
-- Tuyo: fork + rama + PR a `microsoft/winget-pkgs` (una version por PR) y firmar
-  el CLA. Recomendada la 1.1.12, que es la que lleva los avisos corregidos.
+- Hecho: el job `winget` de `.github/workflows/release.yml` abre el PR solo en
+  cada release: usa el asset `-setup.exe`, necesita el secreto `WINGET_TOKEN`
+  (token clasico con `public_repo` y `workflow`) y un fork de winget-pkgs del
+  dueno del repo. Mientras no haya una version en winget-pkgs lo dice y se salta
+  (`::notice::`), asi que la release no se pone roja.
+- Tuyo: el **primer** PR a mano (fork + rama + PR a `microsoft/winget-pkgs` y
+  firmar el CLA). Recomendada la ultima version que hayas generado. Despues, los
+  siguientes los abre la accion sola.
 - Ojo: en silencio el instalador abre MauriceTV al terminar (a proposito, para que
   la tele vuelva tras actualizar). Si al validador le chirria, la reapertura se
   condiciona a un parametro `/REABRIR` que solo pase el actualizador; hay que
