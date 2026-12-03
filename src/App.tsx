@@ -91,7 +91,13 @@ export default function App() {
   const [pantalla, setPantalla] = useState<string | null>(null)
   // Monitores que ve el kiosco (para elegir en cuál se ve) y versión instalada.
   const [pantallas, setPantallas] = useState<Monitor[]>([])
-  const [version, setVersion] = useState<{ actual: string; ultima: string | null; nueva: boolean } | null>(null)
+  const [version, setVersion] = useState<{
+    actual: string
+    ultima: string | null
+    url: string | null
+    nueva: boolean
+    portable: boolean
+  } | null>(null)
   const [actualizando, setActualizando] = useState(false)
 
   const cursorRef = useRef<HTMLDivElement | null>(null)
@@ -646,6 +652,16 @@ export default function App() {
     })()
   }, [])
 
+  // "Buscar ahora": fuerza la consulta (el kiosco la guarda 6 h) y vuelve a pintar.
+  const mirarVersion = async () => {
+    try {
+      const reply = await fetch('/version?forzar=1', { cache: 'no-store' })
+      if (reply.ok) setVersion(await reply.json())
+    } catch {
+      notify('No pude mirar la versión')
+    }
+  }
+
   const actualizar = async () => {
     setActualizando(true)
     try {
@@ -855,9 +871,19 @@ export default function App() {
                     }`
                   : 'Versión: sin kiosco'}
               </span>
-              {version?.nueva && (
+              {version?.nueva && version.portable && version.url && (
+                <a className="ghost" href={version.url} target="_blank" rel="noreferrer">
+                  Descargar {version.ultima}
+                </a>
+              )}
+              {version?.nueva && !version.portable && (
                 <button type="button" className="ghost" onClick={() => void actualizar()} disabled={actualizando}>
                   {actualizando ? 'Instalando…' : 'Actualizar'}
+                </button>
+              )}
+              {version && (
+                <button type="button" className="ghost" onClick={() => void mirarVersion()}>
+                  Buscar ahora
                 </button>
               )}
             </div>

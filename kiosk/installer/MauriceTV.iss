@@ -52,6 +52,11 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "tv.txt"; Flags: ignorevers
 ; tv.txt es configuracion del usuario: no se pisa al actualizar.
 Source: "{#StageDir}\tv.txt"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
+[INI]
+; Marca de instalacion: el zip portable no la lleva, asi el kiosco sabe si
+; puede actualizarse solo o si solo puede avisar con el enlace.
+Filename: "{app}\instalado.txt"; Section: "MauriceTV"; Key: "version"; String: "{#AppVersion}"
+
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\MauriceTV.vbs"""; WorkingDir: "{app}"
 Name: "{group}\Desinstalar {#AppName}"; Filename: "{uninstallexe}"

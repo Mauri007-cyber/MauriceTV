@@ -321,6 +321,9 @@ function leerVersion() {
   }
 }
 const VERSION = leerVersion()
+// El instalador escribe instalado.txt; el zip portable no lo lleva y entonces
+// no se instala sola (solo avisa con el enlace).
+const PORTABLE = !existsSync(join(here, 'instalado.txt'))
 const ULTIMA_URL = 'https://api.github.com/repos/Mauri007-cyber/MauriceTV/releases/latest'
 
 // La API sin token da 60 consultas por hora por IP: se guarda el resultado
@@ -372,6 +375,10 @@ function masNueva(a, b) {
 // el kiosco se cierra para que el instalador pueda pisar node.exe. El propio
 // instalador vuelve a abrir MauriceTV al acabar ([Run] con Check: WizardSilent).
 async function instalar(url) {
+  if (PORTABLE) {
+    console.log('portable: no me instalo sola; hay una version nueva para bajar a mano')
+    return false
+  }
   const destino = join(process.env.TEMP || process.env.TMP || '.', 'MauriceTV-setup.exe')
   const respuesta = await fetch(url, { signal: AbortSignal.timeout(180000) })
   if (!respuesta.ok) return false
@@ -428,7 +435,7 @@ const server = createServer(async (req, res) => {
     return
   }
   if (url.pathname === '/version') {
-    const ultima = await ultimaVersion()
+    const ultima = await ultimaVersion(url.searchParams.get('forzar') === '1')
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
     res.end(
       JSON.stringify({
@@ -438,6 +445,7 @@ const server = createServer(async (req, res) => {
         nueva: Boolean(ultima && masNueva(ultima.version, VERSION)),
         mirado: cacheVersion.cuando > 0,
         sinMirar: cacheVersion.cuando > 0 && !ultima,
+        portable: PORTABLE,
       }),
     )
     return
@@ -446,7 +454,7 @@ const server = createServer(async (req, res) => {
     const ultima = await ultimaVersion(true)
     const hecha = Boolean(ultima && masNueva(ultima.version, VERSION) && (await instalar(ultima.url)))
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-    res.end(JSON.stringify({ ok: hecha, version: ultima?.version ?? null }))
+    res.end(JSON.stringify({ ok: hecha, version: ultima?.version ?? null, portable: PORTABLE, url: ultima?.url ?? null }))
     return
   }
   // El panel elige en qué monitor se ve: el kiosco mueve la ventana allí.
@@ -938,6 +946,16 @@ if (!EXTERNAL && !browser) {
   process.exit(1)
 }
 mkdirSync(PROFILE, { recursive: true })
+
+// Segunda instancia: Node se cae con EADDRINUSE; se avisa y se sale limpio.
+server.on('error', (error) => {
+  if (error?.code === 'EADDRINUSE') {
+    console.error(`ya hay otra MauriceTV abierta (puerto ${PORT}); cierra la otra y vuelve a abrir`)
+  } else {
+    console.error('el servidor no arranco:', String(error))
+  }
+  process.exit(1)
+})
 
 server.listen(PORT, '127.0.0.1', async () => {
   setTimeout(() => void buscarActualizacion(), 15000)
