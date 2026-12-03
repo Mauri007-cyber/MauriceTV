@@ -17,6 +17,7 @@ import {
 import type { Command, Room } from './cloud'
 
 type View = 'home' | 'settings'
+type Monitor = { x: number; y: number; ancho: number; alto: number; principal: boolean }
 type Overlay = { kind: 'app'; app: AppDef } | null
 
 const EMBED_KEY = 'salon.embed'
@@ -88,6 +89,10 @@ export default function App() {
   const [kioskOpen, setKioskOpen] = useState(false)
   // Monitores que ve el kiosco y donde dejo la ventana, para probar en el PC.
   const [pantalla, setPantalla] = useState<string | null>(null)
+  // Monitores que ve el kiosco (para elegir en cuál se ve) y versión instalada.
+  const [pantallas, setPantallas] = useState<Monitor[]>([])
+  const [version, setVersion] = useState<{ actual: string; ultima: string | null; nueva: boolean } | null>(null)
+  const [actualizando, setActualizando] = useState(false)
 
   const cursorRef = useRef<HTMLDivElement | null>(null)
   const point = useRef({ x: 0, y: 0 })
@@ -601,9 +606,52 @@ export default function App() {
     try {
       const reply = await fetch('/diagnostico', { cache: 'no-store' })
       if (!reply.ok) throw new Error(String(reply.status))
-      setPantalla(JSON.stringify(await reply.json(), null, 2))
+      const datos = await reply.json()
+      setPantalla(JSON.stringify(datos, null, 2))
+      setPantallas(Array.isArray(datos.pantallas) ? datos.pantallas : [])
     } catch {
       setPantalla('Sin kiosco: esto solo funciona dentro de MauriceTV (no en el navegador normal).')
+    }
+  }
+
+  // Elegir en qué monitor se ve la tele: el kiosco mueve la ventana allí.
+  const elegirPantalla = async (x: number, y: number) => {
+    try {
+      await fetch('/pantalla', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ x, y }),
+      })
+      await mirarPantalla()
+    } catch {
+      notify('No pude cambiar de pantalla')
+    }
+  }
+
+  // Autoactualizacion: el kiosco ya mira la versión al arrancar; aquí es para
+  // verlo y forzarlo a mano desde Ajustes.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const reply = await fetch('/version', { cache: 'no-store' })
+        if (reply.ok) setVersion(await reply.json())
+        const diag = await fetch('/diagnostico', { cache: 'no-store' })
+        if (diag.ok) {
+          const datos = await diag.json()
+          if (Array.isArray(datos.pantallas)) setPantallas(datos.pantallas)
+        }
+      } catch {
+        /* el navegador normal no tiene kiosco */
+      }
+    })()
+  }, [])
+
+  const actualizar = async () => {
+    setActualizando(true)
+    try {
+      await fetch('/actualizar', { method: 'POST' })
+    } catch {
+      setActualizando(false)
     }
   }
 
@@ -780,6 +828,33 @@ export default function App() {
               </span>
             </div>
             {pantalla && <pre className="diag-box">{pantalla}</pre>}
+            {pantallas.length > 1 && (
+              <div className="row">
+                <span className="muted small">Ver en:</span>
+                {pantallas.map((monitor, index) => (
+                  <button
+                    key={`${monitor.x},${monitor.y}`}
+                    type="button"
+                    className="ghost"
+                    onClick={() => void elegirPantalla(monitor.x, monitor.y)}
+                  >
+                    {index + 1} · {monitor.ancho}×{monitor.alto}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="row">
+              <span className="muted small">
+                {version
+                  ? `Versión ${version.actual}${version.nueva ? ` · hay ${version.ultima}` : ' · al día'}`
+                  : 'Versión: sin kiosco'}
+              </span>
+              {version?.nueva && (
+                <button type="button" className="ghost" onClick={() => void actualizar()} disabled={actualizando}>
+                  {actualizando ? 'Instalando…' : 'Actualizar'}
+                </button>
+              )}
+            </div>
             {qr && (
               <div className="row">
                 <img className="qr-mini" src={qr} alt="Código QR para abrir el mando" width={132} height={132} />

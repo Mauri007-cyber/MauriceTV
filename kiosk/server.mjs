@@ -19,7 +19,7 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { createReadStream } from 'node:fs'
+import { createReadStream, readFileSync, writeFileSync } from 'node:fs'
 import { existsSync, mkdirSync } from 'node:fs'
 import { extname, join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -310,6 +310,75 @@ function pickBrowser() {
   return candidates.find((path) => existsSync(path)) ?? ''
 }
 
+// --- autoactualizacion ------------------------------------------------------
+
+// Version instalada: la escribe el instalador (version.txt) y la lee el kiosco.
+function leerVersion() {
+  try {
+    return readFileSync(join(here, 'version.txt'), 'utf8').trim() || '1.1.3'
+  } catch {
+    return '1.1.3'
+  }
+}
+const VERSION = leerVersion()
+const ULTIMA_URL = 'https://api.github.com/repos/Mauri007-cyber/MauriceTV/releases/latest'
+
+async function ultimaVersion() {
+  try {
+    const respuesta = await fetch(ULTIMA_URL, {
+      headers: { accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!respuesta.ok) return null
+    const release = await respuesta.json()
+    const version = String(release.tag_name ?? '').replace(/^v/, '')
+    const setup = (release.assets ?? []).find((asset) => /setup\.exe$/.test(asset.name))
+    if (!version || !setup) return null
+    return { version, url: setup.browser_download_url }
+  } catch {
+    return null
+  }
+}
+
+function masNueva(a, b) {
+  const pa = String(a).split('.').map(Number)
+  const pb = String(b).split('.').map(Number)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const x = Number.isFinite(pa[i]) ? pa[i] : 0
+    const y = Number.isFinite(pb[i]) ? pb[i] : 0
+    if (x !== y) return x > y
+  }
+  return false
+}
+
+// Se instala solo (Inno silencioso): se baja el setup, se lanza sin ventanas y
+// el kiosco se cierra para que el instalador pueda pisar node.exe. El propio
+// instalador vuelve a abrir MauriceTV al acabar ([Run] con Check: WizardSilent).
+async function instalar(url) {
+  const destino = join(process.env.TEMP || process.env.TMP || '.', 'MauriceTV-setup.exe')
+  const respuesta = await fetch(url, { signal: AbortSignal.timeout(180000) })
+  if (!respuesta.ok) return false
+  const datos = Buffer.from(await respuesta.arrayBuffer())
+  writeFileSync(destino, datos)
+  console.log(`actualizando: ${url} (${datos.length} bytes)`)
+  spawn(destino, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], {
+    detached: true,
+    stdio: 'ignore',
+  }).unref()
+  setTimeout(() => {
+    cerrarVigia()
+    process.exit(0)
+  }, 1500)
+  return true
+}
+
+async function buscarActualizacion() {
+  const ultima = await ultimaVersion()
+  if (!ultima || !masNueva(ultima.version, VERSION)) return
+  console.log(`hay ${ultima.version} (instalada ${VERSION})`)
+  await instalar(ultima.url)
+}
+
 // --- servidor estatico del panel -------------------------------------------
 
 const server = createServer(async (req, res) => {
@@ -329,6 +398,45 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
       res.end(JSON.stringify(datos, null, 2))
     })
+    return
+  }
+  if (url.pathname === '/version') {
+    const ultima = await ultimaVersion()
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(
+      JSON.stringify({
+        actual: VERSION,
+        ultima: ultima?.version ?? null,
+        url: ultima?.url ?? null,
+        nueva: Boolean(ultima && masNueva(ultima.version, VERSION)),
+      }),
+    )
+    return
+  }
+  if (url.pathname === '/actualizar' && req.method === 'POST') {
+    const ultima = await ultimaVersion()
+    const hecha = Boolean(ultima && masNueva(ultima.version, VERSION) && (await instalar(ultima.url)))
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+    res.end(JSON.stringify({ ok: hecha, version: ultima?.version ?? null }))
+    return
+  }
+  // El panel elige en qué monitor se ve: el kiosco mueve la ventana allí.
+  if (url.pathname === '/pantalla' && req.method === 'POST') {
+    let cuerpo = ''
+    for await (const trozo of req) cuerpo += trozo
+    let pedido = {}
+    try {
+      pedido = JSON.parse(cuerpo || '{}')
+    } catch {
+      pedido = {}
+    }
+    const pantallas = await pantallasWindows()
+    const tele = pantallas.find(
+      (pantalla) => pantalla.x === Number(pedido.x) && pantalla.y === Number(pedido.y),
+    )
+    if (tele) await ponerEnLaTele(tele)
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(JSON.stringify({ ok: Boolean(tele), pantallas }))
     return
   }
 
@@ -803,6 +911,7 @@ if (!EXTERNAL && !browser) {
 mkdirSync(PROFILE, { recursive: true })
 
 server.listen(PORT, '127.0.0.1', async () => {
+  setTimeout(() => void buscarActualizacion(), 15000)
   const panelUrl = `http://127.0.0.1:${PORT}/?kiosk=1`
   console.log(`panel en ${panelUrl}`)
   // Windows sabe donde esta cada monitor: asi el kiosco abre ya en la tele.

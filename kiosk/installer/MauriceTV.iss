@@ -59,3 +59,6 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{sys}\wscript.exe"; Parameters: """
 
 [Run]
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\MauriceTV.vbs"""; WorkingDir: "{app}"; Description: "Abrir {#AppName}"; Flags: postinstall nowait skipifsilent
+; Actualizacion en silencio (la lanza el kiosco): el instalador no muestra
+; ventanas y, al acabar, vuelve a abrir MauriceTV el solo.
+Filename: "{sys}\wscript.exe"; Parameters: """{app}\MauriceTV.vbs"""; WorkingDir: "{app}"; Flags: postinstall nowait; Check: WizardSilent
