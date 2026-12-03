@@ -12,7 +12,9 @@
 //   {t:'close'}      cierra esa pestaña y vuelve al panel
 //   {t:'move', dx, dy}
 //   {t:'click'}      {t:'key', v}      {t:'text', v}      {t:'scroll', dy}
-// El agente contesta {t:'ready'} y {t:'state', open}.
+//   {t:'vol', v}     sube, baja o silencia el volumen del sistema (up/down/mute)
+// El agente contesta {t:'ready'}, {t:'state', open} y {t:'focus', f} cada vez
+// que cambia el campo de texto que tiene el foco en la web abierta.
 
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -320,6 +322,10 @@ async function connectCdp() {
       })
       socket.addEventListener('message', (event) => {
         const message = JSON.parse(String(event.data))
+        if (message.method === 'Runtime.bindingCalled') {
+          onBinding(message.params)
+          return
+        }
         if (message.id && cdpPending.has(message.id)) {
           const { resolveCall, reject } = cdpPending.get(message.id)
           cdpPending.delete(message.id)
@@ -380,6 +386,7 @@ async function openApp(url) {
   appTarget = targetId
   await cdp('Target.activateTarget', { targetId }, false)
   await attach(targetId)
+  await hookFocus()
   // Deja que cargue antes de pintar el cursor y avisar.
   await new Promise((r) => setTimeout(r, 900))
   point.x = 400
@@ -408,6 +415,7 @@ async function closeApp() {
     }
   }
   broadcast({ t: 'state', open: false })
+  broadcast({ t: 'focus', f: null })
 }
 
 const KEYCODES = {
@@ -419,6 +427,105 @@ const KEYCODES = {
   ArrowRight: 39,
   ArrowDown: 40,
   Tab: 9,
+}
+
+// --- foco del texto ---------------------------------------------------------
+
+// Se cuela en la pagina abierta y avisa que campo tiene el foco, para que el
+// mando sepa donde escribe y vacie su caja al cambiar de campo (un PIN a
+// medias en el campo siguiente es el peor error posible).
+const FOCUS_SCRIPT = `(() => {
+  if (window.__mtvFocusHook) return
+  window.__mtvFocusHook = true
+  const clean = (text) => String(text || '').replace(/\\s+/g, ' ').trim().slice(0, 40)
+  const nameOf = (el) => {
+    const own = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('name') || el.getAttribute('title')
+    if (own && clean(own)) return clean(own)
+    const id = el.getAttribute('id')
+    if (id) {
+      const byFor = document.querySelector('label[for="' + id + '"]')
+      if (byFor && clean(byFor.textContent)) return clean(byFor.textContent)
+    }
+    const around = el.closest('label')
+    if (around && clean(around.textContent)) return clean(around.textContent)
+    return el.tagName.toLowerCase() === 'textarea' ? 'texto' : 'campo'
+  }
+  const emit = (focus) => {
+    try {
+      window.mtvFoco(JSON.stringify(focus))
+    } catch {
+      /* el agente aun no engancho el aviso */
+    }
+  }
+  const report = () => {
+    const el = document.activeElement
+    if (!el || el === document.body || el === document.documentElement) return emit(null)
+    const tag = el.tagName.toLowerCase()
+    const type = String(el.getAttribute('type') || '').toLowerCase()
+    const writable = tag === 'input' || tag === 'textarea' || el.isContentEditable
+    if (!writable) return emit(null)
+    if (type === 'button' || type === 'submit' || type === 'checkbox' || type === 'radio' || type === 'range') return emit(null)
+    emit({
+      label: nameOf(el),
+      kind: type === 'password' ? 'password' : 'text',
+      max: Number(el.maxLength) > 0 ? Number(el.maxLength) : 0,
+    })
+  }
+  document.addEventListener('focusin', report, true)
+  document.addEventListener('focusout', () => setTimeout(report, 0), true)
+  report()
+})()`
+
+function onBinding(params) {
+  if (params?.name !== 'mtvFoco') return
+  try {
+    broadcast({ t: 'focus', f: params.payload ? JSON.parse(params.payload) : null })
+  } catch {
+    /* aviso roto: se ignora */
+  }
+}
+
+async function hookFocus() {
+  try {
+    await cdp('Runtime.enable')
+    await cdp('Runtime.addBinding', { name: 'mtvFoco' })
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FOCUS_SCRIPT })
+    await cdp('Runtime.evaluate', { expression: FOCUS_SCRIPT })
+  } catch {
+    /* sin foco el mando sigue funcionando */
+  }
+}
+
+// --- volumen del sistema ----------------------------------------------------
+
+const VOLUME_KEYS = { up: 175, down: 174, mute: 173 }
+
+async function volume(direction) {
+  const code = VOLUME_KEYS[direction]
+  if (!code) return
+  if (process.platform === 'win32') {
+    // En Windows el volumen es del sistema: se manda la tecla multimedia real.
+    const key =
+      direction === 'up' ? '{VOLUME_UP}' : direction === 'down' ? '{VOLUME_DOWN}' : '{VOLUME_MUTE}'
+    spawn(
+      'powershell',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        `$w = New-Object -ComObject WScript.Shell; $w.SendKeys('${key}')`,
+      ],
+      { stdio: 'ignore', windowsHide: true },
+    )
+    return
+  }
+  // Fuera de Windows se la manda al navegador y que decida el sistema.
+  const key = `AudioVolume${direction === 'up' ? 'Up' : direction === 'down' ? 'Down' : 'Mute'}`
+  const base = { key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code }
+  await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base }).catch(() => {})
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base }).catch(() => {})
 }
 
 async function pressKey(key) {
@@ -442,6 +549,10 @@ async function handle(message) {
   }
   if (message.t === 'close') {
     await closeApp()
+    return
+  }
+  if (message.t === 'vol' && typeof message.v === 'string') {
+    await volume(message.v)
     return
   }
   if (!appTarget || !session) return

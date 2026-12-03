@@ -149,6 +149,9 @@ export default function App() {
     kioskRef.current = createKiosk({
       onOpen: () => setKioskOpen(true),
       onClose: () => setKioskOpen(false),
+      // El mando necesita saber en que campo escribe para vaciar su caja al
+      // cambiar de campo: si no, el PIN de un campo se va al siguiente.
+      onFocus: (focus) => roomRef.current?.focus(focus),
     })
     return () => {
       kioskRef.current = null
@@ -368,6 +371,11 @@ export default function App() {
       }
       if (command.k === 'media') {
         mediaAction(command.v)
+        return
+      }
+      // Volumen del sistema de la tele (solo el kiosco puede tocarlo).
+      if (command.k === 'vol') {
+        kioskRef.current?.vol(command.v)
         return
       }
       // El teclado del mando escribe en la web del kiosco (buscar en Netflix).

@@ -2,6 +2,8 @@
 // de la tele (?kiosk=1), ya no hace falta incrustar nada. El agente abre la web
 // de verdad en otra pestaña y le manda lo que hacemos con el mando.
 
+import type { Focus } from './cloud'
+
 export type Kiosk = {
   open: (url: string) => void
   close: () => void
@@ -11,11 +13,14 @@ export type Kiosk = {
   scroll: (dy: number) => void
   text: (value: string) => void
   erase: () => void
+  vol: (value: 'up' | 'down' | 'mute') => void
 }
 
 type KioskOptions = {
   onOpen: () => void
   onClose: () => void
+  // Campo con el foco en la web abierta, o null si no hay ninguno.
+  onFocus?: (focus: Focus | null) => void
 }
 
 export function isKiosk(): boolean {
@@ -45,7 +50,15 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
     })
     socket.addEventListener('message', (event) => {
       try {
-        const message = JSON.parse(String(event.data)) as { t?: string; open?: boolean }
+        const message = JSON.parse(String(event.data)) as {
+          t?: string
+          open?: boolean
+          f?: Focus | null
+        }
+        if (message.t === 'focus') {
+          options.onFocus?.(message.f ?? null)
+          return
+        }
         if (message.t !== 'state') return
         if (message.open) options.onOpen()
         else options.onClose()
@@ -73,5 +86,7 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
     text: (value) => send({ t: 'text', v: value }),
     // Borrar una letra, no «atrás»: la web del kiosco es la que tiene el foco.
     erase: () => send({ t: 'key', v: 'Backspace' }),
+    // Volumen del sistema de la tele, no el del panel.
+    vol: (value) => send({ t: 'vol', v: value }),
   }
 }

@@ -7,14 +7,20 @@ export type Command =
   | { k: 'click' }
   | { k: 'app'; id: string }
   | { k: 'media'; v: 'play' | 'pause' }
+  | { k: 'vol'; v: 'up' | 'down' | 'mute' }
   | { k: 'text'; v: string }
   | { k: 'erase' }
   | { k: 'home' }
   | { k: 'scroll'; dy: number }
 
+// El campo que tiene el foco en la web abierta: el mando lo usa para saber
+// donde escribe y para vaciar su caja al cambiar de campo.
+export type Focus = { label: string; kind: 'text' | 'password'; max: number }
+
 export type Room = {
   send: (command: Command) => void
   state: (on: boolean) => void
+  focus: (focus: Focus | null) => void
   close: () => void
 }
 
@@ -91,6 +97,7 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   let sweep: number | null = null
   let closed = false
   let playing = false
+  let field: Focus | null = null
   // After a reload the server can still hold the name for a moment.
   let retryAt = 0
   const conns = new Map<DataConnection, number>()
@@ -99,7 +106,11 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
   // Also the heartbeat: every remote learns the real state even if a message was
   // lost, and the panel hears from the remote.
   const push = () => {
-    for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'state', on: playing })
+    for (const conn of conns.keys()) {
+      if (!conn.open) continue
+      conn.send({ t: 'state', on: playing })
+      if (field) conn.send({ t: 'focus', f: field })
+    }
   }
 
   const attach = (conn: DataConnection) => {
@@ -201,6 +212,10 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
     state: (on) => {
       playing = on
       push()
+    },
+    focus: (next) => {
+      field = next
+      for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'focus', f: next })
     },
     close: () => {
       closed = true
