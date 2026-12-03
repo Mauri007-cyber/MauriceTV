@@ -107,10 +107,15 @@ export default function App() {
     falloActualizar?: { mensaje: string; version: string; cuando: number } | null
   } | null>(null)
   const [actualizando, setActualizando] = useState(false)
+  // Aviso de volumen en la tele (el sistema no da el nivel: solo la accion).
+  const [volumen, setVolumen] = useState<string | null>(null)
+  // «Olvidar mandos» pide confirmacion: un toque no corta la tele por error.
+  const [confirmarOlvido, setConfirmarOlvido] = useState(false)
 
   const cursorRef = useRef<HTMLDivElement | null>(null)
   const point = useRef({ x: 0, y: 0 })
   const hideTimer = useRef<number | null>(null)
+  const volTimer = useRef<number | null>(null)
   const cursorOnRef = useRef(false)
   const focusRef = useRef(0)
   const pinFocusRef = useRef<number | null>(null)
@@ -397,6 +402,11 @@ export default function App() {
       // Volumen del sistema de la tele (solo el kiosco puede tocarlo).
       if (command.k === 'vol') {
         kioskRef.current?.vol(command.v)
+        setVolumen(
+          command.v === 'up' ? 'Volumen +' : command.v === 'down' ? 'Volumen −' : 'Silencio',
+        )
+        if (volTimer.current) window.clearTimeout(volTimer.current)
+        volTimer.current = window.setTimeout(() => setVolumen(null), 1200)
         return
       }
       // El teclado del mando escribe en la web del kiosco (buscar en Netflix).
@@ -829,6 +839,28 @@ export default function App() {
                 Nueva sala
               </button>
             </div>
+            <div className="row">
+              <span className="muted small">
+                {remotes > 0
+                  ? `${remotes} mando${remotes === 1 ? '' : 's'} conectado${remotes === 1 ? '' : 's'}`
+                  : 'Ningún mando conectado'}
+              </span>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  if (!confirmarOlvido) {
+                    setConfirmarOlvido(true)
+                    return
+                  }
+                  setConfirmarOlvido(false)
+                  setRoom(newRoom())
+                  notify('Mandos olvidados · nueva sala')
+                }}
+              >
+                {confirmarOlvido ? '¿Seguro? Pulsa otra vez' : 'Olvidar mandos'}
+              </button>
+            </div>
             <p className="muted small">
               Build <code>{__COMMIT__}</code> · <code>{diag}</code>
             </p>
@@ -1099,6 +1131,8 @@ export default function App() {
           <span className="intro-line" />
         </div>
       )}
+
+      {volumen && <div className="volumen">{volumen}</div>}
 
       {toast && <div className="toast">{toast}</div>}
     </div>

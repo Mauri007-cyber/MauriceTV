@@ -108,6 +108,13 @@ test('el .cmd reintenta el setup si start falla (antivirus)', () => {
   assert.ok(veces.length >= 2, 'el .cmd solo lanza el setup una vez')
 })
 
+test('el panel lleva CSP y el volumen deja un OSD en la web', () => {
+  assert.match(servidor, /const CSP = \[/)
+  assert.match(servidor, /cabeceras\['content-security-policy'\] = CSP/)
+  assert.match(servidor, /VOLUME_SCRIPT/)
+  assert.match(servidor, /__mtvVolumen/)
+})
+
 test('la actualizacion se verifica antes de escribir y lanzar', () => {
   // Sin SHA256SUMS y SHA256SUMS.sig validos no se escribe ni se abre nada.
   assert.match(servidor, /const CLAVE_PUBLICA = /)

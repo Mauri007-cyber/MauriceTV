@@ -1,8 +1,9 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.18**. Los seis fixes de la revision, el Paso 6, los avisos de
-licencia y la firma de las actualizaciones estan cerrados; el Paso 4 tiene la
-accion lista y espera tu primer PR.
+Estado: **1.1.19**. Los seis fixes de la revision, el Paso 6, los avisos de
+licencia, la firma de las actualizaciones, el volumen con OSD, las cabeceras CSP
+y olvidar mandos estan cerrados; el Paso 4 tiene la accion lista y espera tu
+primer PR.
 Lo que queda de los diez follow-ups es el orden de abajo.
 
 ## Lo que ya quedo cerrado en 1.1.7
@@ -50,8 +51,11 @@ Lo que queda de los diez follow-ups es el orden de abajo.
   por fuera avisa al panel y «Atrás» vuelve una pagina en la web.
 - 1.1.18: la release firma el setup (Ed25519: `SHA256SUMS` y `SHA256SUMS.sig`)
   y el kiosco comprueba la firma y el sha256 antes de escribir ni lanzar nada;
-  la clave privada vive en el secreto `UPDATES_KEY`. Falta emparejar varios
-  mandos (S-04).
+  la clave privada vive en el secreto `UPDATES_KEY`.
+- 1.1.19: el volumen deja un OSD en la tele (y en la web abierta del kiosco),
+  el panel lleva CSP y Ajustes puede olvidar los mandos pidiendo confirmacion
+  (rota la sala; el QR viejo deja de valer). Con el QR de Ajustes se pueden
+  emparejar varios mandos aunque ya haya uno (cerrado S-04 y B-08).
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay

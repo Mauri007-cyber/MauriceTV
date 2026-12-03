@@ -44,6 +44,21 @@ test('el QR va por encima del intro y el puntero por encima del QR', () => {
   assert.ok(puntero && Number(puntero[1]) > Number(encimaDelIntro[1]), 'el puntero tiene que ir por encima del QR')
 })
 
+test('olvidar mandos pide confirmacion y cambia la sala', () => {
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /Olvidar mandos/)
+  assert.match(app, /¿Seguro\? Pulsa otra vez/)
+  assert.match(app, /setRoom\(newRoom\(\)\)/)
+  assert.match(app, /Mandos olvidados/)
+})
+
+test('el volumen deja un aviso en la tele', () => {
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /setVolumen/)
+  assert.match(app, /className="volumen"/)
+  assert.match(css, /\.volumen\s*\{/)
+})
+
 test('Ajustes ensena el fallo si la actualizacion no pudo ni lanzarse', () => {
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
   assert.match(app, /falloActualizar/)
