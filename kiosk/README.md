@@ -22,12 +22,12 @@ panel y el QR del mando. Se lanza sin ventana de consola (`MauriceTV.vbs`).
 Si prefieres arrancarlo a mano:
 
 ```powershell
-node server.mjs --tv-x 1920
+node server.mjs
 ```
 
 | Flag | Por defecto | Para qué |
 | --- | --- | --- |
-| `--tv-x`, `--tv-y` | `0` | posición de la ventana en la pantalla de la tele |
+| `--tv-x`, `--tv-y` | automático | posición de la ventana en la pantalla de la tele |
 | `--browser` | autodetecta | ruta a `msedge.exe` o `chrome.exe` |
 | `--port` | `8787` | puerto del panel y del puente con el móvil |
 | `--cdp` | `9222` | puerto de depuración del navegador |

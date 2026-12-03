@@ -27,7 +27,7 @@ if errorlevel 1 goto fail
 
 echo.
 echo Listo. Doble clic en "MauriceTV" del escritorio y la tele arranca.
-echo Si la tele es el monitor de la derecha, abre tv.txt y pon 1920 (o 2560).
+echo Si la tele no arranca en su pantalla, abre tv.txt y pon su coordenada X.
 echo.
 pause
 exit /b 0

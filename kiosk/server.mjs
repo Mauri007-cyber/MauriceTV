@@ -41,6 +41,124 @@ const DIST = resolve(
 )
 const PROFILE = resolve(arg('profile', join(here, '.profile')))
 
+// --- pantallas --------------------------------------------------------------
+
+// La tele puede estar a la derecha, a la izquierda o arriba, y el HDMI se puede
+// conectar antes o despues de abrir MauriceTV. Windows sabe donde esta cada
+// monitor: se lo preguntamos a .NET y el kiosco se coloca en la tele.
+function leerPantallas(texto) {
+  return String(texto || '')
+    .split(/\r?\n/)
+    .map((linea) => linea.trim())
+    .filter(Boolean)
+    .map((linea) => {
+      const [x, y, ancho, alto, principal] = linea.split(',').map(Number)
+      return { x, y, ancho, alto, principal: Boolean(principal) }
+    })
+    .filter((pantalla) => pantalla.ancho > 0 && pantalla.alto > 0)
+}
+
+function elegirPantalla(pantallas) {
+  if (!pantallas.length) return null
+  // Si en tv.txt se puso una posicion a mano, esa manda.
+  if (TV_X !== 0 || TV_Y !== 0) {
+    const aMano = pantallas.find(
+      (p) => TV_X >= p.x - 1 && TV_X < p.x + p.ancho && TV_Y >= p.y - 1 && TV_Y < p.y + p.alto,
+    )
+    if (aMano) return aMano
+  }
+  // Si no, la tele es el monitor secundario mas grande; si solo hay uno, ese.
+  const otras = pantallas.filter((p) => !p.principal)
+  const candidatas = otras.length ? otras : pantallas
+  return candidatas.sort((a, b) => b.ancho * b.alto - a.ancho * a.alto)[0]
+}
+
+function pantallasWindows() {
+  return new Promise((resolveList) => {
+    if (process.platform !== 'win32') return resolveList([])
+    const script = [
+      'Add-Type -AssemblyName System.Windows.Forms',
+      '[System.Windows.Forms.Screen]::AllScreens | ForEach-Object { "{0},{1},{2},{3},{4}" -f $_.Bounds.X, $_.Bounds.Y, $_.Bounds.Width, $_.Bounds.Height, [int]$_.Primary }',
+    ].join('; ')
+    let salida = ''
+    const child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    child.on('error', () => resolveList([]))
+    child.stdout.on('data', (trozo) => {
+      salida += trozo
+    })
+    child.on('exit', () => resolveList(leerPantallas(salida)))
+  })
+}
+
+// Mueve la ventana del kiosco a la pantalla de la tele por CDP: primero en
+// normal sobre la tele y despues a pantalla completa, que es lo que hace que el
+// navegador cambie de monitor en vez de quedarse en el principal.
+async function ponerEnLaTele(tele) {
+  if (!tele || EXTERNAL) return
+  try {
+    if (!panelTarget) await findPanel()
+    if (!panelTarget) return
+    const { windowId, bounds } = await cdp('Browser.getWindowForTarget', { targetId: panelTarget }, false)
+    const dentro =
+      bounds.left >= tele.x - 2 &&
+      bounds.top >= tele.y - 2 &&
+      bounds.left + bounds.width <= tele.x + tele.ancho + 2 &&
+      bounds.top + bounds.height <= tele.y + tele.alto + 2
+    if (dentro && bounds.windowState === 'fullscreen') return
+    await cdp(
+      'Browser.setWindowBounds',
+      {
+        windowId,
+        bounds: {
+          windowState: 'normal',
+          left: tele.x,
+          top: tele.y,
+          width: tele.ancho,
+          height: tele.alto,
+        },
+      },
+      false,
+    )
+    await cdp('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } }, false)
+    console.log(`kiosco en la pantalla ${tele.x},${tele.y} (${tele.ancho}x${tele.alto})`)
+  } catch (error) {
+    console.error('no pude poner el kiosco en la tele:', String(error))
+  }
+}
+
+// Vigila si se conecta o se quita el HDMI con MauriceTV ya abierto: cuando
+// cambian las pantallas, se lleva el kiosco a la tele sin reiniciar nada.
+function vigilarPantallas() {
+  if (process.platform !== 'win32' || EXTERNAL) return
+  const script = [
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$antes = ""',
+    'while ($true) {',
+    '$ahora = ([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { "{0},{1},{2},{3},{4}" -f $_.Bounds.X, $_.Bounds.Y, $_.Bounds.Width, $_.Bounds.Height, [int]$_.Primary }) -join ";"',
+    'if ($ahora -ne $antes) { Write-Output $ahora; [Console]::Out.Flush(); $antes = $ahora }',
+    'Start-Sleep -Seconds 2',
+    '}',
+  ].join('; ')
+  const child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  let pendiente = ''
+  child.stdout.on('data', (trozo) => {
+    pendiente += trozo
+    const lineas = pendiente.split(/\r?\n/)
+    pendiente = lineas.pop() ?? ''
+    for (const linea of lineas) {
+      const tele = elegirPantalla(leerPantallas(linea.replace(/;/g, '\n')))
+      if (tele) void ponerEnLaTele(tele)
+    }
+  })
+  child.on('error', () => {})
+}
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -612,13 +730,17 @@ mkdirSync(PROFILE, { recursive: true })
 server.listen(PORT, '127.0.0.1', async () => {
   const panelUrl = `http://127.0.0.1:${PORT}/?kiosk=1`
   console.log(`panel en ${panelUrl}`)
+  // Windows sabe donde esta cada monitor: asi el kiosco abre ya en la tele.
+  const pantallas = EXTERNAL ? [] : await pantallasWindows()
+  const tele = elegirPantalla(pantallas) ?? { x: TV_X, y: TV_Y, ancho: 0, alto: 0 }
   const args = [
     `--user-data-dir=${PROFILE}`,
     '--kiosk',
     '--no-first-run',
     '--no-default-browser-check',
     `--remote-debugging-port=${CDP_PORT}`,
-    `--window-position=${TV_X},${TV_Y}`,
+    `--window-position=${tele.x},${tele.y}`,
+    ...(tele.ancho ? [`--window-size=${tele.ancho},${tele.alto}`] : []),
     // La pestaña del panel sigue viva detras de Netflix: sin estos flags el
     // navegador frena sus temporizadores y el mando pierde el enlace.
     '--disable-background-timer-throttling',
@@ -636,6 +758,8 @@ server.listen(PORT, '127.0.0.1', async () => {
     await connectCdp()
     await findPanel()
     console.log(`panel detectado: ${panelTarget || 'aun cargando'}`)
+    await ponerEnLaTele(tele)
+    vigilarPantallas()
   } catch (error) {
     console.error(String(error))
   }
