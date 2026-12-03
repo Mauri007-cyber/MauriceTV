@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { elegirPantalla, leerPantallas, masNueva } from '../lib.mjs'
+import { elegirPantalla, leerPantallas, masNueva, permitirMando } from '../lib.mjs'
 
 test('leerPantallas entiende la salida de PowerShell', () => {
   const pantallas = leerPantallas('0,0,1920,1080,1\r\n1920,0,1366,768,0\r\n')
@@ -41,6 +41,31 @@ test('elegirPantalla: la posicion de tv.txt manda si cae dentro de un monitor', 
 
 test('elegirPantalla: sin pantallas, null', () => {
   assert.equal(elegirPantalla([]), null)
+})
+
+test('permitirMando: solo el panel con Host, Origin y cookie de este PC', () => {
+  const token = 'secreto'
+  const bien = {
+    origin: 'http://127.0.0.1:8787',
+    host: '127.0.0.1:8787',
+    cookie: 'otra=1; mtv=secreto',
+  }
+  const opciones = { token, port: 8787 }
+  assert.equal(permitirMando(bien, opciones), true)
+  // localhost y ::1 son el mismo PC.
+  assert.equal(
+    permitirMando({ ...bien, origin: 'http://localhost:8787', host: 'localhost:8787' }, opciones),
+    true,
+  )
+  // Una web ajena en la tele manda su Origin y no vale.
+  assert.equal(permitirMando({ ...bien, origin: 'https://evil.example' }, opciones), false)
+  // DNS rebinding: el Host no es este PC aunque resuelva a 127.0.0.1.
+  assert.equal(permitirMando({ ...bien, host: 'evil.example:8787' }, opciones), false)
+  // Sin cookie o con otra cookie no vale.
+  assert.equal(permitirMando({ ...bien, cookie: '' }, opciones), false)
+  assert.equal(permitirMando({ ...bien, cookie: 'mtv=otro' }, opciones), false)
+  // Un cliente que no es un navegador no manda Origin, pero si la cookie.
+  assert.equal(permitirMando({ ...bien, origin: undefined }, opciones), true)
 })
 
 test('masNueva compara numero a numero (1.1.10 es mas nueva que 1.1.9)', () => {

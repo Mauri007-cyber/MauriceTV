@@ -2,58 +2,50 @@
 
 Abre el navegador en kiosco en la pantalla de la tele, sirve el panel y deja que
 el mando del móvil **conduzca la web real** (Netflix, Disney+, Prime, YouTube…)
-por CDP: ratón, teclas, texto y scroll dentro de la página.
+por CDP. Nada se incrusta: es el navegador de verdad, con tu sesión, a pantalla
+completa, y el puntero/teclas del móvil entran dentro de la página.
 
-## Instalar (una vez, doble clic)
+## Lo que necesitas
 
-1. Instala **Node.js 22 o superior** desde <https://nodejs.org> (siguiente, siguiente).
-2. Abre `Instalar.cmd` con doble clic.
-3. Aparece un acceso directo **MauriceTV** en el escritorio. Doble clic y la tele arranca.
+- Windows con **Edge** (o Chrome).
+- **Node 22 o superior** (`node -v`).
+- La tele conectada por **HDMI como segunda pantalla** (extendida, no duplicada).
+- El panel compilado una vez:
 
-`Instalar.cmd` compila el panel y crea el acceso directo; no hace falta abrir una
-terminal nunca más. Si la tele no es el monitor de la derecha, abre `tv.txt` con
-el Bloc de notas y pon `1920` (o `2560`, o el ancho de tu monitor principal).
+```powershell
+cd ..\panel
+npm ci
+npm run build
+```
 
 ## Arrancar
 
-Doble clic en **MauriceTV**. Se abre Edge en kiosco en la tele, con el inicio del
-panel y el QR del mando. Se lanza sin ventana de consola (`MauriceTV.vbs`).
-
-Si prefieres arrancarlo a mano:
-
 ```powershell
+cd ..\kiosk
 node server.mjs
 ```
 
+- El agente le pregunta a Windows dónde está cada monitor y abre el kiosco **en
+  la tele** (el monitor secundario más grande). Si conectas el HDMI con MauriceTV
+  ya abierto, en un par de segundos se pasa solo a la tele.
+- `--tv-x 1920` (o `tv.txt`) solo hace falta para forzar una pantalla concreta:
+  si está a la derecha del principal suele ser el ancho del principal (1920,
+  2560…; si está a la izquierda, en negativo).
+- El panel se sirve en `http://127.0.0.1:8787` y se abre solo en `?kiosk=1`.
+- El perfil del navegador se guarda en `kiosk/.profile`: **ahí queda la sesión de
+  Netflix**. Entras una vez y ya está para siempre (hasta que borres esa carpeta).
+
+Opciones:
+
 | Flag | Por defecto | Para qué |
 | --- | --- | --- |
-| `--tv-x`, `--tv-y` | automático | posición de la ventana en la pantalla de la tele |
+| `--tv-x`, `--tv-y` | automático | fuerza la posición en la pantalla de la tele |
 | `--browser` | autodetecta | ruta a `msedge.exe` o `chrome.exe` |
 | `--port` | `8787` | puerto del panel y del puente con el móvil |
 | `--cdp` | `9222` | puerto de depuración del navegador |
-| `--dist` | `../panel/dist` | build del panel que se sirve |
+| `--dist` | `../dist` (instalador: `./dist`) | build del panel que se sirve |
 | `--profile` | `./.profile` | perfil (sesiones, cookies) |
 | `--no-browser` | — | no abre navegador; se engancha a uno ya abierto con `--remote-debugging-port` |
-
-El perfil se guarda en `kiosk/.profile`: **ahí queda la sesión de Netflix**.
-Entras una vez y ya está para siempre (hasta que borres esa carpeta).
-
-## Comprobarlo antes de Netflix
-
-En el panel de la tele: **Ajustes → «Probar cursor, clic y teclas»**. Abre en la
-tele una página con cuatro contadores (cursor, clic, teclas, texto) que se mueven
-con el mando, pasando exactamente por el mismo camino que usará Netflix.
-
-Receta de 30 segundos:
-
-1. Mueve el dedo en el touchpad → sube **cursor**.
-2. Toca en el touchpad → sube **clic**.
-3. Pulsa las flechas del mando → sube **teclas**.
-4. Toca el campo con el puntero y escribe algo con el teclado del mando → sube **texto**.
-
-Si los cuatro suben, la tele recibe el mando de verdad. Si no, mira la consola de
-`node server.mjs` (con `--no-browser` y un navegador abierto a mano) o el puerto
-`9222`.
 
 ## Cómo se usa
 
@@ -61,10 +53,13 @@ Si los cuatro suben, la tele recibe el mando de verdad. Si no, mira la consola d
 2. Con el móvil eliges Netflix (o lo que sea) y el agente **abre la web real** en
    una pestaña del kiosco, a pantalla completa.
 3. El puntero del móvil mueve un cursor dentro de Netflix y el botón central hace
-   clic; las flechas y el OK del mando son teclas de la web.
-4. **Buscar**: pestaña del teclado en el mando, escribes y pulsas Enviar. El texto
-   entra en el campo que tenga el foco en la tele. ⌫ borra una letra.
-5. **Atrás** cierra la web y vuelve al inicio del panel.
+   clic; las flechas y el OK del mando también funcionan como teclas de la web.
+4. **Atrás** cierra la web y vuelve al inicio del panel.
+
+El puente con el panel (`/agent`) solo acepta el `Host` de este PC, el `Origin`
+del panel y la cookie de sesión que reparte el propio kiosco (`HttpOnly`,
+`SameSite=Strict`): una web ajena abierta en el navegador de la tele no puede
+mandar clics, teclas ni texto.
 
 La pestaña del panel sigue viva detrás con `--disable-background-timer-throttling`,
 así que el enlace con el móvil no se cae mientras navegas.
@@ -77,8 +72,9 @@ así que el enlace con el móvil no se cae mientras navegas.
 - El cursor es un círculo que el agente pinta dentro de la página; en páginas con
   overlays a pantalla completa (un reproductor a pantalla completa) puede
   quedar por debajo del vídeo. En Netflix normal se ve siempre.
-- Para escribir, el campo tiene que estar enfocado: toca primero la caja de
-  búsqueda de Netflix y luego envía el texto.
+- Escribir texto (buscar en Netflix) todavía no está en el mando: siguiente paso.
+- Arranque automático: acceso directo a `node server.mjs --tv-x 1920` en
+  `shell:startup`.
 
 ## Probar sin tele
 

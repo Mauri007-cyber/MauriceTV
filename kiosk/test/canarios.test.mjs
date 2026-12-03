@@ -64,6 +64,17 @@ test('si el instalador no arranca, el kiosco no se cierra y el fallo se ve', () 
   assert.match(servidor, /new Promise\(\(terminar\) =>/)
 })
 
+test('el WebSocket /agent exige Host, Origin y la cookie de sesion', () => {
+  // Cualquier web abierta en el navegador de la tele podia abrir /agent y
+  // mandar teclas, texto y clics a la pagina abierta.
+  assert.match(servidor, /mandoPermitido\(req\)/)
+  assert.match(servidor, /function mandoPermitido\(req\)/)
+  assert.match(servidor, /permitirMando\(/)
+  assert.match(servidor, /randomBytes\(24\)/)
+  assert.match(servidor, /set-cookie/)
+  assert.match(servidor, /403 Forbidden/)
+})
+
 test('si el antivirus retiene el .cmd, se reintenta el instalador una vez', () => {
   // Defender puede bloquear el .cmd recien escrito: un solo fallo dejaba la
   // tele sin actualizar aunque el segundo intento si habria arrancado.

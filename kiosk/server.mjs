@@ -17,14 +17,14 @@
 // que cambia el campo de texto que tiene el foco en la web abierta.
 
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { createReadStream, readFileSync, writeFileSync } from 'node:fs'
 import { existsSync, mkdirSync } from 'node:fs'
-import { extname, join, resolve, dirname } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { elegirPantalla, leerPantallas, masNueva } from './lib.mjs'
+import { elegirPantalla, leerPantallas, masNueva, permitirMando } from './lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const argv = process.argv.slice(2)
@@ -39,9 +39,19 @@ const TV_X = Number(arg('tv-x', 0))
 const TV_Y = Number(arg('tv-y', 0))
 // En el repo el panel esta en ../panel/dist; en el instalador, junto al agente.
 const DIST = resolve(
-  arg('dist', existsSync(join(here, 'dist')) ? join(here, 'dist') : join(here, '..', 'panel', 'dist')),
+  arg('dist', existsSync(join(here, 'dist')) ? join(here, 'dist') : join(here, '..', 'dist')),
 )
 const PROFILE = resolve(arg('profile', join(here, '.profile')))
+
+// Token de sesion del panel: se genera al arrancar y solo llega en la cookie
+// HttpOnly de la pagina que sirve el propio kiosco. Sin el, el /agent da 403.
+const TOKEN = randomBytes(24).toString('base64url')
+function mandoPermitido(req) {
+  return permitirMando(
+    { origin: req.headers.origin, host: req.headers.host, cookie: req.headers.cookie },
+    { token: TOKEN, port: PORT },
+  )
+}
 
 // --- pantallas --------------------------------------------------------------
 
@@ -573,8 +583,18 @@ const server = createServer(async (req, res) => {
     return
   }
 
-  let file = join(DIST, decodeURIComponent(url.pathname))
-  if (!file.startsWith(DIST)) {
+  let ruta
+  try {
+    ruta = decodeURIComponent(url.pathname)
+  } catch {
+    // Una URL mal formada (/%E0%A4%A) lanzaba y se llevaba el kiosco entero.
+    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end('ruta mala')
+    return
+  }
+  let file = resolve(DIST, '.' + ruta)
+  const rel = relative(DIST, file)
+  if (rel.startsWith('..') || isAbsolute(rel)) {
     res.writeHead(403).end('no')
     return
   }
@@ -584,7 +604,15 @@ const server = createServer(async (req, res) => {
     res.end(`Falta el build del panel en ${DIST}\nEjecuta antes: cd ../panel && npm run build`)
     return
   }
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
+  const tipo = TYPES[extname(file)] ?? 'application/octet-stream'
+  const cabeceras = { 'content-type': tipo }
+  if (tipo.startsWith('text/html')) {
+    // El panel es el unico que recibe la cookie de sesion: las demas webs no
+    // la pueden leer (HttpOnly/SameSite) y sin ella el /agent da 403.
+    cabeceras['set-cookie'] = `mtv=${TOKEN}; Path=/; HttpOnly; SameSite=Strict`
+    cabeceras['cache-control'] = 'no-store'
+  }
+  res.writeHead(200, cabeceras)
   createReadStream(file).pipe(res)
 })
 
@@ -641,6 +669,15 @@ const clients = []
 
 server.on('upgrade', (req, socket) => {
   if (!req.url?.startsWith('/agent')) {
+    socket.destroy()
+    return
+  }
+  // Solo el panel: Host de este PC, Origin del panel y la cookie de sesion.
+  // Asi una web ajena abierta en el navegador de la tele no puede mandar
+  // `open`, `key`, `text` ni `click` por el WebSocket.
+  if (!mandoPermitido(req)) {
+    console.error('rechazo el mando: Origin/Host/cookie no valen')
+    socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
     socket.destroy()
     return
   }
@@ -980,6 +1017,13 @@ async function pressKey(key) {
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
 }
 
+// dx/dy llegan del mando: si un NaN o un Infinity se cuela, el puntero se
+// queda roto hasta reiniciar; se acotan y un valor raro cuenta como cero.
+function numero(valor, tope) {
+  const n = Number(valor)
+  return Number.isFinite(n) ? Math.max(-tope, Math.min(tope, n)) : 0
+}
+
 async function handle(message) {
   if (message.t === 'open' && typeof message.url === 'string') {
     await openApp(message.url)
@@ -995,8 +1039,8 @@ async function handle(message) {
   }
   if (!appTarget || !session) return
   if (message.t === 'move') {
-    point.x = Math.max(0, point.x + Number(message.dx || 0))
-    point.y = Math.max(0, point.y + Number(message.dy || 0))
+    point.x = Math.max(0, point.x + numero(message.dx, 2000))
+    point.y = Math.max(0, point.y + numero(message.dy, 2000))
     const now = Date.now()
     if (now - moveAt < 28) return
     moveAt = now
@@ -1017,7 +1061,7 @@ async function handle(message) {
       x: point.x,
       y: point.y,
       deltaX: 0,
-      deltaY: Number(message.dy || 0),
+      deltaY: numero(message.dy, 4000),
     })
     return
   }

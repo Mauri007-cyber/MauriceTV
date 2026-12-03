@@ -48,6 +48,12 @@ function writeIds(key: string, ids: string[]): void {
   localStorage.setItem(key, JSON.stringify(ids))
 }
 
+// dx/dy del mando: un NaN o un Infinity dejaba el puntero roto hasta
+// reiniciar; un valor raro cuenta como cero y el resto se acota.
+function paso(valor: number, tope: number): number {
+  return Number.isFinite(valor) ? Math.max(-tope, Math.min(tope, valor)) : 0
+}
+
 function clockNow(): string {
   const now = new Date()
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -414,7 +420,7 @@ export default function App() {
         return
       }
       if (command.k === 'scroll') {
-        if (kioskOpen) kioskRef.current?.scroll(command.dy)
+        if (kioskOpen) kioskRef.current?.scroll(paso(command.dy, 4000))
         return
       }
       if (command.k === 'key') {
@@ -449,12 +455,18 @@ export default function App() {
       }
       if (command.k === 'ptr') {
         if (kioskOpen) {
-          kioskRef.current?.move(command.dx, command.dy)
+          kioskRef.current?.move(paso(command.dx, 2000), paso(command.dy, 2000))
           return
         }
         const node = cursorRef.current
-        point.current.x = Math.min(window.innerWidth - 2, Math.max(2, point.current.x + command.dx))
-        point.current.y = Math.min(window.innerHeight - 2, Math.max(2, point.current.y + command.dy))
+        point.current.x = Math.min(
+          window.innerWidth - 2,
+          Math.max(2, point.current.x + paso(command.dx, 2000)),
+        )
+        point.current.y = Math.min(
+          window.innerHeight - 2,
+          Math.max(2, point.current.y + paso(command.dy, 2000)),
+        )
         // Moved straight on the DOM: a React render per pointer event made the
         // cursor feel sticky.
         if (node) node.style.transform = `translate3d(${point.current.x}px, ${point.current.y}px, 0)`
