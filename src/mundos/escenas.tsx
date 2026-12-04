@@ -124,6 +124,12 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
       <>
         <Hoja clase="haz anda" />
         <Hoja clase="reflejo anda" />
+        {/* La aguja del reproductor barre el estudio y las chispas suben del
+            cristal: la escena sigue viva aunque el foco no cambie. */}
+        <Hoja clase="aguja anda" />
+        {Array.from({ length: 6 }, (_, i) => (
+          <Hoja key={i} clase="chispa anda" estilo={{ '--i': i }} />
+        ))}
       </>
     )
   }

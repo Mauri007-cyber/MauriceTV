@@ -6,6 +6,7 @@ export declare const ESPERA_MS: number
 export declare function crearVigilanteFps(
   minimo?: number,
   ventanas?: number,
+  alMedir?: ((fps: number) => void) | null,
 ): (ahora: number) => 'justa' | 'bien' | null
 export declare function crearMedidorFps(
   minimo?: number,

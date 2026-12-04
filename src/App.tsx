@@ -8,7 +8,8 @@ import { createKiosk } from './kiosk'
 import type { Kiosk } from './kiosk'
 import Core from './Core'
 import Mundo from './mundos/Mundo'
-import { atarVisibilidad, vigilarFps } from './mundos/ritmo'
+import { atarVisibilidad, observarLienzos, vigilarFps } from './mundos/ritmo'
+import type { Medida } from './mundos/ritmo'
 import Esqueleto from './mundos/esqueleto'
 import { atarElastico } from './mundos/elastico.mjs'
 import {
@@ -102,6 +103,9 @@ export default function App() {
   // CSS: el vigilante de fps lo decide sin pasar por el render.
   const [ligero, setLigero] = useState(false)
   const ligeroRef = useRef(false)
+  // Lo que enseña Ajustes en la tele: los fps medidos y si lleva los lienzos
+  // montados o los ha soltado para seguir con las escenas.
+  const [medida, setMedida] = useState<Medida>({ fps: 0, montados: true })
   const [cursorOn, setCursorOn] = useState(false)
   const [media, setMedia] = useState<MediaState>('idle')
   // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
@@ -225,6 +229,9 @@ export default function App() {
   // Con la pestaña oculta no late nada y, si la tele se queda corta dibujando,
   // el nivel baja solo antes de que se note.
   useEffect(() => atarVisibilidad(), [])
+  // Ajustes se engancha al mismo vigilante que decide los lienzos: lo que se
+  // ve en la tele es lo medido, no una cuenta del pulso de 30 fps.
+  useEffect(() => observarLienzos(setMedida), [])
   // El vigilante avisa en los dos sentidos: si la tele va justa se sueltan los
   // lienzos y, si se recupera varias ventanas seguidas, vuelven. Sin esto se
   // quedaba en ligero para siempre.
@@ -939,6 +946,15 @@ export default function App() {
                 {confirmarOlvido ? '¿Seguro? Pulsa otra vez' : 'Olvidar mandos'}
               </button>
             </div>
+            <div className="row">
+              <span className="muted small">La tele va a</span>
+              <code>{medida.fps > 0 ? `${medida.fps} fps` : 'sin medida'}</code>
+              <code>{medida.montados ? 'lienzos montados' : 'lienzos sueltos'}</code>
+            </div>
+            <p className="muted small">
+              Así se ve en la tele cuándo baja: suelta los lienzos si va bajo 38 fps y
+              vuelve con ellos tras 4 ventanas buenas seguidas y 6 s desde que se soltaron.
+            </p>
             <p className="muted small">
               Build <code>{__COMMIT__}</code> · <code>{diag}</code>
             </p>

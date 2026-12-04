@@ -22,13 +22,38 @@ let marco = 0
 let ultimo = 0
 let alBajar: ((aviso: Aviso) => void) | null = null
 
+// Lo que Ajustes enseña en la tele: los fps medidos de verdad y si los lienzos
+// están montados o sueltos. Vive aquí porque el vigilante es uno solo.
+export type Medida = { fps: number; montados: boolean }
+
+const oyentes = new Set<(medida: Medida) => void>()
+let medida: Medida = { fps: 0, montados: true }
+
+function avisarMedida(): void {
+  for (const oyente of oyentes) oyente(medida)
+}
+
+/** Lo que mide el vigilante, para enseñarlo en Ajustes; devuelve cómo salir. */
+export function observarLienzos(oyente: (medida: Medida) => void): () => void {
+  oyentes.add(oyente)
+  oyente(medida)
+  return () => {
+    oyentes.delete(oyente)
+  }
+}
+
+function anotarFps(fps: number): void {
+  medida = { ...medida, fps }
+  avisarMedida()
+}
+
 // Respirar no necesita 60 por segundo: con 30 el ojo no lo nota y la tele
 // respira. Un lienzo que pide más se queda sin latidos. Ojo: este tope es del
 // pulso, no del vigilante (ver crearMedidorFps).
 const MS_MINIMO = 32
 
 // Uno solo para toda la app: cada reinicio del pulso empieza ventana nueva.
-let medidor = crearVigilanteFps()
+let medidor = crearVigilanteFps(undefined, undefined, anotarFps)
 
 // El pulso también late cuando solo hace falta medir: un mundo de CSS enfocado
 // no monta lienzo y, sin esto, el vigilante no medía nada.
@@ -49,7 +74,11 @@ function latir(ahora: number): void {
   // El vigilante va antes del tope: mide los frames reales, no los que el
   // pulso deja pasar.
   const aviso = medidor(ahora)
-  if (aviso) alBajar?.(aviso)
+  if (aviso) {
+    medida = { ...medida, montados: aviso === 'bien' }
+    avisarMedida()
+    alBajar?.(aviso)
+  }
 
   if (!ultimo) ultimo = ahora
   const dt = ahora - ultimo
@@ -62,7 +91,11 @@ function latir(ahora: number): void {
 function arrancar(): void {
   if (marco || !hayConQuien()) return
   ultimo = 0
-  medidor = crearVigilanteFps()
+  medidor = crearVigilanteFps(undefined, undefined, anotarFps)
+  // Un pulso nuevo abre ventana nueva: Ajustes no se queda con el número de
+  // la tele de antes de la pausa.
+  medida = { ...medida, fps: 0 }
+  avisarMedida()
   marco = requestAnimationFrame(latir)
 }
 

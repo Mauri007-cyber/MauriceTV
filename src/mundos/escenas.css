@@ -353,6 +353,60 @@
   }
 }
 
+/* Apple TV+: la escena no se queda quieta aunque el foco no cambie. La aguja
+   del reproductor barre el estudio y las chispas suben del cristal. */
+.esc--appletv .aguja {
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.5) 50%,
+    transparent 100%
+  );
+  background-size: 22% 100%;
+  background-repeat: no-repeat;
+  opacity: 0.45;
+  animation: aguja 4.4s ease-in-out infinite alternate;
+  animation-delay: var(--pose);
+}
+
+@keyframes aguja {
+  from {
+    background-position: 0% 0;
+    opacity: 0.2;
+  }
+  to {
+    background-position: 100% 0;
+    opacity: 0.6;
+  }
+}
+
+.esc--appletv .chispa {
+  bottom: -6%;
+  left: calc(10% + var(--i) * 14%);
+  width: calc(2.4 * var(--u));
+  height: calc(2.4 * var(--u));
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), transparent 70%);
+  animation: chispa calc(5.4s + var(--i) * 0.7s) linear infinite;
+  animation-delay: calc(var(--pose) + var(--i) * -0.9s);
+}
+
+@keyframes chispa {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.5);
+  }
+  22% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(-46 * var(--u))) scale(1.1);
+  }
+}
+
 /* YouTube: pared de reproductor. */
 .esc--youtube {
   background: radial-gradient(120% 100% at 50% 100%, var(--m2), var(--m1) 70%, #0b0304);

@@ -264,7 +264,10 @@ test('la cuenta de frames va antes del tope de 30 por segundo', () => {
 test('el vigilante de fps suelta los lienzos si la tele va justa', () => {
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
   assert.match(ritmo, /import \{ crearVigilanteFps \} from '\.\/medidor\.mjs'/)
-  assert.match(ritmo, /const aviso = medidor\(ahora\)\n  if \(aviso\) alBajar\?\.\(aviso\)/)
+  assert.match(
+    ritmo,
+    /const aviso = medidor\(ahora\)\n  if \(aviso\) \{\n    medida = \{ \.\.\.medida, montados: aviso === 'bien' \}\n    avisarMedida\(\)\n    alBajar\?\.\(aviso\)/,
+  )
   // Y mide aunque no haya lienzo montado: un mundo de CSS enfocado no suscribe
   // nada, y antes eso paraba el pulso y con él al vigilante.
   assert.match(ritmo, /const hayConQuien = \(\) => latidos\.size > 0 \|\| alBajar !== null/)
@@ -318,6 +321,32 @@ test('el medidor suelta los lienzos y avisa cuando la tele se recupera', () => {
     if (aviso) avisos.push(aviso)
   }
   assert.deepEqual(avisos, ['justa', 'bien'])
+})
+
+test('Ajustes enseña los fps medidos y si los lienzos están montados', () => {
+  // El vigilante dice el número de cada ventana aunque la tele vaya bien: sin
+  // eso Ajustes no podría enseñar la bajada antes de que baje de nivel.
+  const medidos = []
+  const vigilante = crearVigilanteFps(undefined, undefined, (fps) => medidos.push(fps))
+  for (let t = 0; t <= 2100; t += 16.7) vigilante(t)
+  assert.deepEqual(medidos, [60])
+  const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
+  assert.match(ritmo, /export function observarLienzos\(/)
+  assert.match(ritmo, /montados: aviso === 'bien'/)
+  assert.match(ritmo, /medida = \{ \.\.\.medida, fps: 0 \}/)
+  const app = appTexto()
+  assert.match(app, /observarLienzos\(setMedida\)/)
+  assert.match(app, /lienzos montados/)
+  assert.match(app, /lienzos sueltos/)
+})
+
+test('Apple TV+ tiene vida constante, no solo al enfocar', () => {
+  const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
+  assert.match(escenas, /clase="aguja anda"/)
+  assert.match(escenas, /clase="chispa anda"/)
+  assert.match(css, /@keyframes aguja \{/)
+  assert.match(css, /@keyframes chispa \{/)
+  assert.match(css, /\.esc--appletv \.chispa \{/)
 })
 
 test('YouTube, Prime y Max tienen vida propia', () => {

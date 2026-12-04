@@ -23,10 +23,12 @@ export const ESPERA_MS = 6000
 /**
  * @param {number} [minimo] fps por debajo de los cuales la ventana cuenta como floja
  * @param {number} [ventanas] ventanas flojas seguidas antes de soltar los lienzos
+ * @param {(fps: number) => void} [alMedir] recibe los fps de cada ventana, vaya
+ *   bien o mal: es el número que Ajustes enseña en la tele
  * @returns {(ahora: number) => 'justa' | 'bien' | null}
  *   'justa' = soltar los lienzos, 'bien' = la tele se recuperó, null = nada.
  */
-export function crearVigilanteFps(minimo = FPS_MINIMO, ventanas = VENTANAS_MALAS) {
+export function crearVigilanteFps(minimo = FPS_MINIMO, ventanas = VENTANAS_MALAS, alMedir = null) {
   // Con `0` como "sin empezar", el primer frame de una tele recién arrancada
   // (ahora = 0) nunca abría ventana y el vigilante no medía.
   let inicio = -1
@@ -41,6 +43,7 @@ export function crearVigilanteFps(minimo = FPS_MINIMO, ventanas = VENTANAS_MALAS
     const transcurrido = ahora - inicio
     if (transcurrido < VENTANA_MS) return null
     const fps = (frames * 1000) / transcurrido
+    alMedir?.(Math.round(fps))
     inicio = ahora
     frames = 0
     if (fps < minimo) {
