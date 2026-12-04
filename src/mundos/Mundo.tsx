@@ -64,6 +64,10 @@ export default function Mundo({
           <span className="mundo__capa mundo__aire" aria-hidden="true" />
           <span className="mundo__capa mundo__logo" aria-hidden="true">
             <i className="mundo__bloom" />
+            {/* Dos copias de la máscara del logo solo para Twitch: al
+                glitchear la marca, el propio SVG se parte en magenta y cian. */}
+            <i className="mundo__eco mundo__eco--a" />
+            <i className="mundo__eco mundo__eco--b" />
             <i className="mundo__marca" />
           </span>
           <span className="mundo__texto">

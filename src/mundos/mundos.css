@@ -210,6 +210,108 @@ body {
   }
 }
 
+/* Twitch: el propio logo (la máscara del SVG) se parte al glitchear. Dos
+   copias de la misma máscara, magenta y cian, se separan a tirones encima de
+   la marca de verdad. En los demás mundos están apagadas. */
+.mundo__eco {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 74%;
+  height: 78%;
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+  mix-blend-mode: screen;
+}
+
+.mundo__eco--a {
+  background: #ff2bd6;
+}
+
+.mundo__eco--b {
+  background: #00e0ff;
+}
+
+.mundo.is-foco[data-app='twitch'] .mundo__eco--a {
+  animation: eco-a 2.6s steps(1, end) infinite;
+}
+
+.mundo.is-foco[data-app='twitch'] .mundo__eco--b {
+  animation: eco-b 2.1s steps(1, end) infinite;
+}
+
+@keyframes eco-a {
+  0%,
+  53% {
+    opacity: 0;
+    transform: none;
+  }
+  54% {
+    opacity: 0.9;
+    transform: translate3d(calc(8 * var(--u)), calc(-3 * var(--u)), 0) skewX(-8deg);
+  }
+  57% {
+    opacity: 0.55;
+    transform: translate3d(calc(-6 * var(--u)), calc(4 * var(--u)), 0) skewX(6deg);
+  }
+  59%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+@keyframes eco-b {
+  0%,
+  59% {
+    opacity: 0;
+    transform: none;
+  }
+  60% {
+    opacity: 0.85;
+    transform: translate3d(calc(-9 * var(--u)), calc(2 * var(--u)), 0) skewX(7deg);
+  }
+  63% {
+    opacity: 0.5;
+    transform: translate3d(calc(5 * var(--u)), calc(-5 * var(--u)), 0) skewX(-5deg);
+  }
+  65%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+/* Y la marca de verdad también se rompe: dos cortes de `clip-path` y un
+   desplazamiento, para que el SVG glitchee de forma descarada. */
+.mundo.is-foco[data-app='twitch'] .mundo__marca {
+  animation: marca-glitch 2.6s steps(1, end) infinite;
+}
+
+@keyframes marca-glitch {
+  0%,
+  53% {
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+  54% {
+    transform: translate3d(calc(-3 * var(--u)), 0, 0);
+    clip-path: inset(0 0 18% 0);
+  }
+  56% {
+    transform: translate3d(calc(3 * var(--u)), 0, 0);
+    clip-path: inset(24% 0 0 0);
+  }
+  58%,
+  100% {
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
 .mundo__texto {
   position: absolute;
   left: calc(26 * var(--u));
@@ -464,7 +566,9 @@ body {
   }
 
   .mundo__marca::after,
-  .mundo__reticula {
+  .mundo__reticula,
+  .mundo__eco,
+  .mundo__marca {
     animation: none;
   }
 

@@ -349,6 +349,47 @@ test('Apple TV+ tiene vida constante, no solo al enfocar', () => {
   assert.match(css, /\.esc--appletv \.chispa \{/)
 })
 
+test('Netflix mueve el telón siempre y el resplandor solo es la entrada', () => {
+  // El telón se mece sin parar (marea-telon) y la apertura va con una curva
+  // sin rebote: con el muelle se pasaba de largo y volvía, y parecía ir al
+  // revés. El resplandor ya no se repite: un barrido al entrar y nada más.
+  assert.match(css, /@keyframes marea-telon \{/)
+  assert.match(css, /transition: transform 1200ms cubic-bezier\(0\.33, 0\.8, 0\.28, 1\)/)
+  assert.match(css, /animation: marea-telon calc\(13s \+ var\(--i\) \* 1\.1s\)/)
+  assert.doesNotMatch(css, /animation: barrido 9s ease-in-out infinite/)
+  assert.match(css, /\.mundo\.is-foco \.esc--netflix \.barrido \{\n  animation: barrido 1500ms/)
+  // La apertura va hacia fuera: el telón de la izquierda se va a la izquierda
+  // y el de la derecha a la derecha; nada de cruzarse hacia el centro.
+  assert.match(css, /\.telon--i \{[\s\S]{0,200}left: 0;/)
+  assert.match(css, /\.mundo\.is-foco \.esc--netflix \.telon--i \{\n  transform: translate3d\(-104%, 0, 0\)/)
+  assert.match(css, /\.mundo\.is-foco \.esc--netflix \.telon--d \{\n  transform: translate3d\(104%, 0, 0\)/)
+})
+
+test('Twitch tiene líneas de glitch y el logo se parte solo', () => {
+  const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
+  const mundo = readFileSync(join(src, 'mundos/Mundo.tsx'), 'utf8')
+  const mundos = readFileSync(join(src, 'mundos/mundos.css'), 'utf8')
+  // Líneas repentinas de tamaños distintos en el fondo.
+  assert.match(escenas, /clase="linea anda"/)
+  assert.match(css, /@keyframes linea \{/)
+  assert.match(css, /\.esc--twitch \.linea \{[\s\S]{0,300}height: calc\(\(1\.2 \+ var\(--i\) \* 0\.9\) \* var\(--u\)\)/)
+  // Y el propio SVG del logo se rompe: dos copias de la máscara y la marca.
+  assert.match(mundo, /mundo__eco mundo__eco--a/)
+  assert.match(mundo, /mundo__eco mundo__eco--b/)
+  assert.match(mundos, /@keyframes eco-a \{/)
+  assert.match(mundos, /@keyframes eco-b \{/)
+  assert.match(mundos, /animation: marca-glitch 2\.6s steps\(1, end\) infinite/)
+  assert.match(mundos, /@keyframes marca-glitch \{/)
+})
+
+test('Max tiene órbitas y una viga, no solo el latido', () => {
+  const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
+  assert.match(escenas, /clase="orbita anda"/)
+  assert.match(escenas, /clase="viga anda"/)
+  assert.match(css, /@keyframes orbita \{/)
+  assert.match(css, /@keyframes viga \{/)
+})
+
 test('YouTube, Prime y Max tienen vida propia', () => {
   const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
   // YouTube: estante de miniaturas que se desliza y aro de carga.
@@ -396,7 +437,7 @@ test('Netflix, Twitch y Spotify tienen vida además de la entrada', () => {
   // Twitch: el glitch del artifact de Claude, constante y asimétrico.
   assert.match(escenas, /clase="glitch anda"/)
   assert.match(css, /@keyframes glitch-fondo \{/)
-  assert.match(css, /animation: glitch 6\.4s steps\(1, end\) infinite/)
+  assert.match(css, /animation: glitch 4\.8s steps\(1, end\) infinite/)
   // Spotify: picos cálidos arriba de las barras.
   assert.match(css, /@keyframes pico \{/)
   assert.match(css, /\.esc--spotify \.barra::after \{/)

@@ -112,6 +112,12 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
             <Hoja clase="estatica" />
           </>
         )}
+        {/* Dos orbes de luz giran en sentidos opuestos y una viga barre el
+            fondo: Max tiene vida propia, no solo un latido. */}
+        {Array.from({ length: 2 }, (_, i) => (
+          <Hoja key={i} clase="orbita anda" estilo={{ '--i': i }} />
+        ))}
+        <Hoja clase="viga anda" />
         {/* El pulso de la marca y el borde con aberración van también con lienzo. */}
         <Hoja clase="latido anda" />
         <Hoja clase="borde" />
@@ -158,6 +164,10 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
       <>
         {/* El glitch del artifact de Claude, de fondo y de forma asimétrica. */}
         <Hoja clase="glitch anda" />
+        {/* Líneas de glitch repentinas, de tamaños distintos, por todo el fondo. */}
+        {Array.from({ length: 6 }, (_, i) => (
+          <Hoja key={i} clase="linea anda" estilo={{ '--i': i }} />
+        ))}
         {Array.from({ length: 4 }, (_, i) => (
           <span key={i} className="col anda" style={{ ['--i' as string]: i }}>
             {Array.from({ length: 5 }, (_, j) => (
