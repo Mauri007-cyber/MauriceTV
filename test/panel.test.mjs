@@ -276,6 +276,19 @@ test('el vigilante de fps suelta los lienzos si la tele va justa', () => {
   assert.doesNotMatch(css, /rejilla--poster/)
 })
 
+test('un toque sin puntero elige el mundo con el foco', () => {
+  // El mando manda un clic; si el dedo no se movió, el panel elige el mundo
+  // con el foco en vez de dejar el clic en una esquina sin nada.
+  assert.match(
+    appTexto(),
+    /if \(!cursorOnRef\.current && !overlay && view === 'home' && home\[focus\]\)/,
+  )
+})
+
+test('el vigilante se para cuando ya no queda lienzo que cuidar', () => {
+  assert.match(appTexto(), /setLigero\(true\)[\s\S]{0,200}vigilarFps\(null\)/)
+})
+
 test('el lema del inicio va arriba, junto al reloj', () => {
   assert.match(appTexto(), /className="lema"/)
   assert.match(appTexto(), /Mi tele, mis normas/)

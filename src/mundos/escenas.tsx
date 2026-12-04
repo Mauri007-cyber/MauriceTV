@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import './escenas.css'
 import Esqueleto from './esqueleto'
 import { EstrellasVivas, PlasmaVivo } from './vivo'
@@ -157,6 +157,11 @@ export default function Escena({ id, viva = false }: { id: string; viva?: boolea
   // El esqueleto de carga se va con el primer frame del lienzo que vive (o al
   // salir del foco): una tele lenta enseña un hueco que brilla, no un vacío.
   const [listo, setListo] = useState(false)
+  // Al salir del foco el lienzo se desmonta: al volver, el hueco vuelve a
+  // brillar hasta que hay primer frame, en vez de enseñar un vacío.
+  useEffect(() => {
+    if (!viva) setListo(false)
+  }, [viva])
   return (
     <span className={`esc esc--${id}`} aria-hidden="true">
       {viva && !listo && <Esqueleto clase="esc__esqueleto" />}

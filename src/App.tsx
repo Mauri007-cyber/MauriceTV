@@ -189,9 +189,13 @@ export default function App() {
     setOverlay({ kind: 'app', app })
   }, [])
 
+  const toastTimer = useRef<number | null>(null)
   const notify = useCallback((text: string) => {
     setToast(text)
-    window.setTimeout(() => setToast(null), 2200)
+    // Un aviso nuevo no puede quedarse menos tiempo porque el anterior tenga
+    // su temporizador a medio camino.
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2200)
   }, [])
 
   // Inclinación de la tarjeta enfocada hacia el puntero (el mando mueve uno de
@@ -226,6 +230,8 @@ export default function App() {
     if (ligeroRef.current) return
     ligeroRef.current = true
     setLigero(true)
+    // Ya no queda lienzo que cuidar: el vigilante se para y deja de latir.
+    vigilarFps(null)
     notify('La tele va justa: suelto los lienzos y sigo con las escenas')
   }, [notify])
 
@@ -607,7 +613,16 @@ export default function App() {
           if (app) openApp(app)
           return
         }
-        node?.closest<HTMLElement>('button')?.click()
+        const button = node?.closest<HTMLElement>('button')
+        if (button) {
+          button.click()
+          return
+        }
+        // Un toque sin puntero a la vista elige el mundo con el foco: si el dedo
+        // no se movió, el clic caería en una esquina y no haría nada.
+        if (!cursorOnRef.current && !overlay && view === 'home' && home[focus]) {
+          openApp(home[focus])
+        }
       }
     },
     [focus, home, kioskOpen, media, mediaAction, moveFocus, openApp, overlay, pinFocus, playerKey, seek, toggleFocusedPin, view],
