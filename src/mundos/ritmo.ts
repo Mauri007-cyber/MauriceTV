@@ -76,13 +76,20 @@ const MS_MINIMO = 32
 // Uno solo para toda la app: cada reinicio del pulso empieza ventana nueva.
 let medidor = crearMedidorFps()
 
+// El pulso también late cuando solo hace falta medir. Sin esto, un mundo de
+// CSS enfocado (Netflix, Prime) no monta lienzo, no hay a quién latir, el pulso
+// se paraba y el vigilante no medía nada.
+const hayConQuien = () => latidos.size > 0 || alBajar !== null
+
 export function vigilarFps(aviso: (() => void) | null): void {
   alBajar = aviso
+  if (aviso) arrancar()
+  else if (!hayConQuien()) parar()
 }
 
 function latir(ahora: number): void {
   marco = requestAnimationFrame(latir)
-  if (document.visibilityState === 'hidden' || latidos.size === 0) {
+  if (document.visibilityState === 'hidden' || !hayConQuien()) {
     parar()
     return
   }
@@ -99,7 +106,7 @@ function latir(ahora: number): void {
 }
 
 function arrancar(): void {
-  if (marco || latidos.size === 0) return
+  if (marco || !hayConQuien()) return
   ultimo = 0
   medidor = crearMedidorFps()
   marco = requestAnimationFrame(latir)
@@ -117,7 +124,7 @@ export function suscribir(latido: Latido): () => void {
   arrancar()
   return () => {
     latidos.delete(latido)
-    if (latidos.size === 0) parar()
+    if (!hayConQuien()) parar()
   }
 }
 

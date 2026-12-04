@@ -224,7 +224,11 @@ test('el reloj es uno, lento y se para con la pestaña oculta', () => {
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
   assert.match(ritmo, /requestAnimationFrame/)
   assert.doesNotMatch(ritmo, /setInterval/)
-  assert.match(ritmo, /document\.visibilityState === 'hidden' \|\| latidos\.size === 0/)
+  assert.match(
+    ritmo,
+    /document\.visibilityState === 'hidden' \|\| !hayConQuien\(\)/,
+  )
+  assert.match(ritmo, /if \(!hayConQuien\(\)\) parar\(\)/)
   assert.match(ritmo, /suave: 0\.6/)
   assert.match(ritmo, /suscribir\(latido\)|export function suscribir/)
 })
@@ -260,6 +264,10 @@ test('el vigilante de fps baja de nivel antes de que se note', () => {
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
   assert.match(ritmo, /import \{ crearMedidorFps \} from '\.\/medidor\.mjs'/)
   assert.match(ritmo, /if \(medidor\(ahora\)\) alBajar\?\.\(\)/)
+  // Y mide aunque no haya lienzo montado: un mundo de CSS enfocado no suscribe
+  // nada, y antes eso paraba el pulso y con él al vigilante.
+  assert.match(ritmo, /const hayConQuien = \(\) => latidos\.size > 0 \|\| alBajar !== null/)
+  assert.match(ritmo, /if \(aviso\) arrancar\(\)/)
   assert.match(appTexto(), /vigilarFps\(\(\) =>/)
   // En Póster ya no hay nada que bajar: no avisa en bucle.
   assert.match(appTexto(), /if \(actual === 'poster'\) return/)
