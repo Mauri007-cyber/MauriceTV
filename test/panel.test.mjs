@@ -651,27 +651,91 @@ test('apagado, atarElastico no engancha la rueda', async () => {
   soltar()
 })
 
-test('cada empujón se reparte en 3,57 fotogramas: 257 % más pasos', async () => {
-  const { FLUIDEZ, repartir, acortar, TOPE_COLA } = await import('../src/mundos/elastico.mjs')
-  assert.equal(FLUIDEZ, 3.57)
-  // 100 empujones dan exactamente 357 pasos, sin deriva de coma flotante.
-  let resto = 0
+test('cada fotograma acerca un 28 % al objetivo: se desliza, no salta', async () => {
+  const { SUAVE, paso, acercar } = await import('../src/mundos/elastico.mjs')
+  assert.equal(SUAVE, 0.28)
+  // Un empujón de 120 px no se pinta de golpe: el primer fotograma llega al
+  // 28 % del camino (33,6 px) y el resto se hace en los siguientes.
+  const foto = 1000 / 60
+  const primero = acercar(0, 120, paso(foto))
+  assert.ok(Math.abs(primero - 33.6) < 0.01, `primer fotograma: ${primero}`)
+  // Y se acerca sin pasarse nunca del objetivo, hasta llegar y quedarse.
+  let visto = 0
   let pasos = 0
-  let suma = 0
-  for (let i = 0; i < 100; i += 1) {
-    const reparto = repartir(120, 0, resto)
-    resto = reparto.resto
-    pasos += reparto.trozos.length
-    suma += reparto.trozos.reduce((total, trozo) => total + trozo.x, 0)
+  while (visto !== 120 && pasos < 240) {
+    visto = acercar(visto, 120, paso(foto))
+    if (Math.abs(120 - visto) < 0.5) visto = 120
+    assert.ok(visto <= 120, `se pasa del objetivo: ${visto}`)
+    pasos += 1
   }
-  assert.equal(pasos, 357, `100 empujones dan 357 pasos: ${pasos}`)
-  assert.ok(Math.abs(suma - 12000) < 0.001, `no se pierde ni un píxel: ${suma}`)
-  // Un solo empujón: 3 trozos iguales y 57 centésimas al siguiente.
-  const uno = repartir(120, 0, 0)
-  assert.equal(uno.trozos.length, 3)
-  assert.equal(uno.resto, 57)
-  // Si la rueda corre más que la pantalla, la cola se funde: no se queda atrás.
-  let cola = []
-  for (let i = 0; i < 1000; i += 1) cola = acortar(cola.concat(repartir(10, 0).trozos))
-  assert.ok(cola.length <= TOPE_COLA, `la cola no crece sin freno: ${cola.length}`)
+  assert.equal(visto, 120, 'no llega al objetivo')
+  // Se asienta en unos quince fotogramas (250 ms a 60 por segundo), no con
+  // 3,57 trozos de golpe y una cola detrás de la rueda.
+  assert.ok(pasos >= 10 && pasos <= 25, `fotogramas hasta llegar: ${pasos}`)
+})
+
+test('el paso va con el tiempo del fotograma, no con los fps', async () => {
+  const { paso, acercar } = await import('../src/mundos/elastico.mjs')
+  const foto = 1000 / 60
+  // Dos fotogramas de 8,3 ms avanzan lo mismo que uno de 16,7: a 30 o a 144
+  // por segundo el estiramiento se ve igual de suave.
+  const doble = acercar(acercar(0, 120, paso(foto / 2)), 120, paso(foto / 2))
+  const uno = acercar(0, 120, paso(foto))
+  assert.ok(Math.abs(doble - uno) < 0.001, `doble ${doble} / uno ${uno}`)
+})
+
+test('la rueda no deja cola: cien empujones en un fotograma van a la vez', async () => {
+  const { atarElastico, estirar } = await import('../src/mundos/elastico.mjs')
+  const { caja, shell, oyentes } = paredEscalonada()
+  const soltar = atarElastico(caja)
+  const escala = () => Number(/scale\(1\.0000, ([\d.]+)\)/.exec(shell.style.transform)?.[1])
+  for (let i = 0; i < 100; i += 1) oyentes.wheel({ deltaX: 0, deltaY: 1 })
+  const esperado = 1 + Math.abs(estirar(100)) / 1000
+  assert.ok(
+    Math.abs(escala() - esperado) < 0.001,
+    `la rueda no se queda atrás: ${escala()} != ${esperado}`,
+  )
+  soltar()
+})
+
+test('en la tele se pinta fotograma a fotograma hacia el objetivo', async () => {
+  const { atarElastico, estirar } = await import('../src/mundos/elastico.mjs')
+  const { caja, shell, oyentes } = paredEscalonada()
+  // Sin navegador no hay fotogramas: se ponen a mano para ver el paso a paso.
+  const pendientes = []
+  const marco = globalThis.requestAnimationFrame
+  const reloj = performance.now
+  let ahora = 0
+  globalThis.requestAnimationFrame = (fn) => {
+    pendientes.push(fn)
+    return pendientes.length
+  }
+  performance.now = () => ahora
+  try {
+    const soltar = atarElastico(caja)
+    const escala = () => {
+      const m = /scale\(([\d.]+), ([\d.]+)\)/.exec(shell.style.transform)
+      return m ? Number(m[2]) : 0
+    }
+    const meta = 1 + Math.abs(estirar(120)) / 1000
+    oyentes.wheel({ deltaX: 0, deltaY: 120 })
+    assert.equal(pendientes.length, 1, 'el empujón pide un fotograma')
+    // Un solo fotograma no llega: pinta el 28 % del camino y pide el resto.
+    ahora = 16.7
+    pendientes.shift()()
+    const primero = escala()
+    assert.ok(primero > 1 && primero < meta, `primer fotograma: ${primero}`)
+    assert.equal(pendientes.length, 1, 'pide el siguiente fotograma')
+    // Y en unos quince fotogramas llega al objetivo y deja de pedir.
+    for (let i = 0; i < 30 && pendientes.length; i += 1) {
+      ahora += 16.7
+      pendientes.shift()()
+    }
+    assert.ok(Math.abs(escala() - meta) < 0.0001, `no llega: ${escala()} != ${meta}`)
+    assert.equal(pendientes.length, 0, 'al llegar no pide más fotogramas')
+    soltar()
+  } finally {
+    globalThis.requestAnimationFrame = marco
+    performance.now = reloj
+  }
 })

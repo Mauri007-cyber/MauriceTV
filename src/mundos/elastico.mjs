@@ -25,14 +25,15 @@ const MAXIMO = 6000
 // Sin gestos durante esto, vuelve a su sitio.
 const SOLTAR_MS = 120
 const VUELTA_MS = 420
-// Cada empujón se pinta en 3,57 fotogramas en vez de saltar de golpe: 257 %
-// más pasos de movimiento, así la pared se desliza aunque la rueda vaya a
-// tirones. Va en centésimas para que 100 empujones den exactamente 357 pasos,
-// sin que el error de la coma flotante se vaya sumando.
-export const FLUIDEZ = 3.57
-const PASOS_PCT = 357
-// Si la rueda corre más que la pantalla, la cola no crece sin freno.
-export const TOPE_COLA = 12
+// Un fotograma de 60 por segundo.
+const MS_FOTO = 1000 / 60
+
+// En cada fotograma se recorre el 28 % de lo que queda hasta el objetivo: el
+// estiramiento se desliza suave en vez de saltar con el empujón y no se queda
+// una cola por detrás de la rueda. A 60 por segundo se asienta en unos quince
+// fotogramas, y el paso sale del tiempo de cada fotograma, así a 30 o a 144 por
+// segundo se ve igual.
+export const SUAVE = 0.28
 
 /**
  * Desde qué borde se estira: el del lado hacia el que tira el gesto. Un scroll
@@ -56,29 +57,21 @@ export function estirar(exceso, tope = TOPE) {
 }
 
 /**
- * Reparte un empujón en los fotogramas que le tocan: 3 o 4 trozos, con la media
- * de 3,57 (257 % más pasos que el salto único de antes). El `resto` sobrante
- * pasa al empujón siguiente, en centésimas, y la suma de todos los trozos es el
- * empujón entero: no se pierde ni un píxel.
+ * El paso de un fotograma que dura `ms`: a 60 por segundo, SUAVE. Dos
+ * fotogramas de 8,3 ms avanzan lo mismo que uno de 16,7, así que a 30 o a 144
+ * por segundo el estiramiento se ve igual de suave y no depende de los fps.
  */
-export function repartir(dx, dy, resto = 0) {
-  const total = PASOS_PCT + resto
-  const cuantos = Math.floor(total / 100)
-  const restoNuevo = total - cuantos * 100
-  const trozos = []
-  for (let i = 0; i < cuantos; i += 1) trozos.push({ x: dx / cuantos, y: dy / cuantos })
-  return { trozos, resto: restoNuevo }
+export function paso(ms = MS_FOTO) {
+  if (!(ms > 0)) return 1
+  return 1 - Math.pow(1 - SUAVE, ms / MS_FOTO)
 }
 
 /**
- * La cola no crece sin freno si la rueda corre más que la pantalla: se funde
- * entera en un trozo, así el borde no se queda atrás del dedo.
+ * Un fotograma: desde + (hasta - desde)·avance. Nunca se pasa del objetivo:
+ * se acerca desde un lado hasta llegar y se queda ahí.
  */
-export function acortar(cola, tope = TOPE_COLA) {
-  if (cola.length <= tope) return cola
-  const x = cola.reduce((suma, trozo) => suma + trozo.x, 0)
-  const y = cola.reduce((suma, trozo) => suma + trozo.y, 0)
-  return [{ x, y }]
+export function acercar(desde, hasta, avance = 1) {
+  return desde + (hasta - desde) * avance
 }
 
 /**
@@ -94,23 +87,22 @@ export function atarElastico(elemento, { activo = true } = {}) {
 
   // La ventana que no recorta: el panel de fuera. Si no la hay, el propio.
   const marco = elemento.closest('.shell') ?? elemento
-  // Lo que ya se está pintando; la cola lleva lo que falta por pintar.
+  // Lo que ya se está pintando y a dónde va: cada fotograma acorta la
+  // distancia que queda en vez de encolar trozos sueltos.
   let vistoX = 0
   let vistoY = 0
-  let resto = 0
-  let cola = []
+  let objetivoX = 0
+  let objetivoY = 0
   let raf = 0
   let soltar = 0
   // La vuelta tiene su propio temporizador: si llega un gesto nuevo antes de
   // que termine, no puede borrarle el origen a mitad del estiramiento.
   let vuelta = 0
-  // Sin fotogramas (las pruebas corren sin navegador) se pinta al momento.
-  const planear = typeof requestAnimationFrame === 'function'
-    ? (fn) => requestAnimationFrame(fn)
-    : (fn) => {
-        while (cola.length) fn()
-        return 0
-      }
+  // Cuándo se pintó el último fotograma: el paso sale de lo que tardó.
+  let ultimo = 0
+  // Sin fotogramas (las pruebas corren sin navegador) se pinta hasta llegar.
+  const conFotogramas = typeof requestAnimationFrame === 'function'
+  const planear = conFotogramas ? (fn) => requestAnimationFrame(fn) : () => 0
   const parar = typeof cancelAnimationFrame === 'function' ? (id) => cancelAnimationFrame(id) : () => {}
 
   const aplicar = (x, y) => {
@@ -122,22 +114,43 @@ export function atarElastico(elemento, { activo = true } = {}) {
     marco.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`
   }
 
-  // Un fotograma, un trozo: el empujón se desliza en vez de saltar de golpe.
-  const frame = () => {
-    raf = 0
-    const trozo = cola.shift()
-    if (!trozo) return
-    vistoX = Math.max(-MAXIMO, Math.min(MAXIMO, vistoX + trozo.x))
-    vistoY = Math.max(-MAXIMO, Math.min(MAXIMO, vistoY + trozo.y))
+  // Un fotograma: acerca lo pintado al objetivo y dice si queda camino.
+  const avanzar = (ms) => {
+    const avance = paso(ms)
+    vistoX = acercar(vistoX, objetivoX, avance)
+    vistoY = acercar(vistoY, objetivoY, avance)
+    // A menos de medio píxel se da por llegado: no se queda temblando.
+    if (Math.abs(objetivoX - vistoX) < 0.5) vistoX = objetivoX
+    if (Math.abs(objetivoY - vistoY) < 0.5) vistoY = objetivoY
     aplicar(estirar(vistoX), estirar(vistoY))
-    if (cola.length) raf = planear(frame)
+    return vistoX !== objetivoX || vistoY !== objetivoY
+  }
+
+  const correr = () => {
+    raf = 0
+    const ahora = performance.now()
+    const ms = ultimo ? Math.max(1, ahora - ultimo) : MS_FOTO
+    ultimo = ahora
+    if (avanzar(ms)) arrancar()
+  }
+
+  const arrancar = () => {
+    if (raf) return
+    if (conFotogramas) {
+      raf = planear(correr)
+      return
+    }
+    // Sin navegador: se pinta fotograma a fotograma hasta llegar, así las
+    // pruebas ven el mismo dibujo que la tele.
+    for (let i = 0; i < 240 && avanzar(MS_FOTO); i += 1);
   }
 
   const volver = () => {
     vistoX = 0
     vistoY = 0
-    resto = 0
-    cola = []
+    objetivoX = 0
+    objetivoY = 0
+    ultimo = 0
     if (raf) parar(raf)
     raf = 0
     marco.style.transition = `transform ${VUELTA_MS}ms cubic-bezier(.22, 1, .36, 1)`
@@ -160,10 +173,12 @@ export function atarElastico(elemento, { activo = true } = {}) {
     clearTimeout(vuelta)
     marco.style.transition = ''
     // Con signo: volver sobre lo andado deshace el estiramiento al momento.
-    const reparto = repartir(dx, dy, resto)
-    resto = reparto.resto
-    cola = acortar(cola.concat(reparto.trozos))
-    if (!raf) raf = planear(frame)
+    objetivoX = Math.max(-MAXIMO, Math.min(MAXIMO, objetivoX + dx))
+    objetivoY = Math.max(-MAXIMO, Math.min(MAXIMO, objetivoY + dy))
+    if (!raf) {
+      ultimo = 0
+      arrancar()
+    }
     clearTimeout(soltar)
     soltar = setTimeout(volver, SOLTAR_MS)
   }
