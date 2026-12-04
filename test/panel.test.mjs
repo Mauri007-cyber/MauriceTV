@@ -88,7 +88,7 @@ test('el inicio lleva el diseno fijo y el puntero sigue igual', () => {
   assert.match(app, /className="reloj"/)
   assert.match(app, /className="wordmark">MauriceTV/)
   // El inicio es la rejilla de mundos: fuera las tarjetas y las «Últimas».
-  assert.match(app, /className=\{`rejilla\$\{correAlgo\(efectos\)/)
+  assert.match(app, /className=\{`rejilla\$\{sinMando \? ' rejilla--qr' : ''\}`\}/)
   assert.match(app, /ref=\{gridRef\}/)
   assert.doesNotMatch(css, /(^|[^\w-])\.card([^\w-]|$)/)
   assert.doesNotMatch(css, /\.recents?\b/)
@@ -212,16 +212,16 @@ test('la pared toma el color del mundo enfocado', () => {
 test('solo un mundo vive: el que tiene el foco', () => {
   const app = appTexto()
   const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
-  // El pool: el lienzo solo se monta en el mundo enfocado (y si hay efectos).
-  assert.match(app, /viva=\{correAlgo\(efectos\) && focus === index\}/)
+  // El pool: el lienzo solo se monta en el mundo enfocado (y si la tele llega).
+  assert.match(app, /viva=\{focus === index && !ligero\}/)
   assert.match(escenas, /if \(viva\) return <EstrellasVivas/)
   assert.match(escenas, /if \(viva\) return <PlasmaVivo/)
-  // Y su escena CSS corre al ritmo del nivel; las demás, en pausa por CSS.
+  // Solo hay un efecto, «vivo»: fuera los niveles de Póster y Suave.
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
-  assert.match(ritmo, /playbackRate = esElVivo \? ritmo : 1/)
+  assert.doesNotMatch(ritmo, /EFECTOS|leerEfectos|playbackRate/)
 })
 
-test('el reloj es uno, lento y se para con la pestaña oculta', () => {
+test('el reloj es uno y se para con la pestaña oculta', () => {
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
   assert.match(ritmo, /requestAnimationFrame/)
   assert.doesNotMatch(ritmo, /setInterval/)
@@ -230,7 +230,6 @@ test('el reloj es uno, lento y se para con la pestaña oculta', () => {
     /document\.visibilityState === 'hidden' \|\| !hayConQuien\(\)/,
   )
   assert.match(ritmo, /if \(!hayConQuien\(\)\) parar\(\)/)
-  assert.match(ritmo, /suave: 0\.6/)
   assert.match(ritmo, /suscribir\(latido\)|export function suscribir/)
 })
 
@@ -261,7 +260,7 @@ test('la cuenta de frames va antes del tope de 30 por segundo', () => {
   assert.ok(tope > -1 && mide < tope, 'el vigilante tiene que contar antes del tope')
 })
 
-test('el vigilante de fps baja de nivel antes de que se note', () => {
+test('el vigilante de fps suelta los lienzos si la tele va justa', () => {
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
   assert.match(ritmo, /import \{ crearMedidorFps \} from '\.\/medidor\.mjs'/)
   assert.match(ritmo, /if \(medidor\(ahora\)\) alBajar\?\.\(\)/)
@@ -269,16 +268,83 @@ test('el vigilante de fps baja de nivel antes de que se note', () => {
   // nada, y antes eso paraba el pulso y con él al vigilante.
   assert.match(ritmo, /const hayConQuien = \(\) => latidos\.size > 0 \|\| alBajar !== null/)
   assert.match(ritmo, /if \(aviso\) arrancar\(\)/)
-  assert.match(appTexto(), /vigilarFps\(\(\) =>/)
-  // En Póster ya no hay nada que bajar: no avisa en bucle.
-  assert.match(appTexto(), /if \(actual === 'poster'\) return/)
-  // Los niveles se eligen en Ajustes y se recuerdan.
-  assert.match(appTexto(), /EFECTOS\.map/)
-  assert.match(ritmo, /localStorage\.setItem\(CLAVE, nivel\)/)
+  assert.match(appTexto(), /vigilarFps\(aligerar\)/)
+  assert.match(appTexto(), /suelto los lienzos/)
+  // Ya no hay niveles de Efectos que elegir en Ajustes.
+  assert.doesNotMatch(appTexto(), /EFECTOS\.map/)
+  assert.doesNotMatch(appTexto(), /if \(actual === 'poster'\) return/)
+  assert.doesNotMatch(css, /rejilla--poster/)
 })
 
-test('en el nivel póster no corre nada, ni el mundo enfocado', () => {
-  assert.match(css, /\.rejilla--poster \.anda\s*\{\s*animation-play-state: paused !important/)
+test('el lema del inicio va arriba, junto al reloj', () => {
+  assert.match(appTexto(), /className="lema"/)
+  assert.match(appTexto(), /Mi tele, mis normas/)
+  assert.match(css, /\.lema \{/)
+})
+
+test('en Ajustes ya no hay enlaces de YouTube, Twitch ni Spotify', () => {
+  const app = appTexto()
+  assert.doesNotMatch(app, /app\.embeddable\)\.map/)
+  assert.doesNotMatch(app, /vídeo, canal o playlist/)
+})
+
+test('Disney se adentra en las estrellas y salen nuevas al fondo', () => {
+  const vivo = readFileSync(join(src, 'mundos/vivo.tsx'), 'utf8')
+  // Cada estrella se acerca, pasa de largo por una esquina y vuelve al fondo.
+  assert.match(vivo, /estrella\.z -= estrella\.v \* paso/)
+  assert.match(vivo, /estrella\.z = 1/)
+  assert.match(vivo, /const px = cx \+ \(estrella\.x \/ estrella\.z\)/)
+})
+
+test('Netflix, Twitch y Spotify tienen vida además de la entrada', () => {
+  const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
+  // Netflix: brasas que suben y un barrido sobre el telón.
+  assert.match(escenas, /clase="brasa anda"/)
+  assert.match(escenas, /clase="barrido anda"/)
+  assert.match(css, /@keyframes brasa \{/)
+  assert.match(css, /@keyframes barrido \{/)
+  // Twitch: el glitch del artifact de Claude, constante y asimétrico.
+  assert.match(escenas, /clase="glitch anda"/)
+  assert.match(css, /@keyframes glitch-fondo \{/)
+  assert.match(css, /animation: glitch 6\.4s steps\(1, end\) infinite/)
+  // Spotify: picos cálidos arriba de las barras.
+  assert.match(css, /@keyframes pico \{/)
+  assert.match(css, /\.esc--spotify \.barra::after \{/)
+})
+
+test('el primer empujón estira el 55 %, como el UIScrollView de Apple', () => {
+  // f(x) ≈ 0,55·x al principio: el estiramiento arranca casi recto.
+  assert.ok(Math.abs(estirar(1) - 0.55) < 0.02, `estirar(1) = ${estirar(1)}`)
+})
+
+test('el estiramiento se ancla al borde y deshace al volver', async () => {
+  const { atarElastico } = await import('../src/mundos/elastico.mjs')
+  const oyentes = {}
+  const caja = {
+    clientWidth: 1920,
+    clientHeight: 1000,
+    scrollWidth: 1920,
+    scrollHeight: 1000,
+    scrollLeft: 0,
+    scrollTop: 0,
+    style: {},
+    addEventListener: (tipo, oyente) => {
+      oyentes[tipo] = oyente
+    },
+    removeEventListener: () => {},
+  }
+  const soltar = atarElastico(caja)
+  const escala = () => Number(/scale\(1\.0000, ([\d.]+)\)/.exec(caja.style.transform)?.[1])
+  oyentes.wheel({ deltaX: 0, deltaY: 120 })
+  const alto = escala()
+  assert.ok(alto > 1, `el empujón tiene que estirar: ${caja.style.transform}`)
+  // El borde del gesto no se mueve: se estira desde el de enfrente.
+  assert.equal(caja.style.transformOrigin, 'left top')
+  oyentes.wheel({ deltaX: 0, deltaY: -60 })
+  assert.ok(escala() < alto, 'volver sobre lo andado deshace el estiramiento')
+  await new Promise((listo) => setTimeout(listo, 140))
+  assert.equal(caja.style.transform, '')
+  soltar()
 })
 
 test('el mando recibe el color del mundo enfocado', () => {

@@ -59,47 +59,60 @@ function Lienzo({ pintar, onListo }: { pintar: Pintar; onListo?: () => void }) {
   return <canvas ref={ref} className="esc__lienzo" aria-hidden="true" />
 }
 
-/** La noche de Disney: estrellas que titilan y un cometa que cruza. */
+/** La noche de Disney: se entra en las estrellas y se cruzan al pasar. */
 export function EstrellasVivas({ id = 'disney', onListo }: { id?: string; onListo?: () => void }) {
   const estrellas = useMemo(() => {
     const azar = azarDe(id)
-    return Array.from({ length: 54 }, () => ({
-      x: azar(),
-      y: azar(),
-      r: 0.5 + azar() * 1.6,
-      v: 0.5 + azar() * 1.5,
+    return Array.from({ length: 92 }, () => ({
+      x: (azar() - 0.5) * 2.2,
+      y: (azar() - 0.5) * 2.2,
+      z: 0.05 + azar() * 0.95,
+      v: 0.05 + azar() * 0.1,
+      r: 0.5 + azar() * 1.5,
       f: azar() * Math.PI * 2,
     }))
   }, [id])
 
   return (
     <Lienzo
-      pintar={(ctx, ancho, alto, t) => {
+      pintar={(ctx, ancho, alto, t, dt) => {
+        const paso = dt / 1000
+        const cx = ancho / 2
+        const cy = alto / 2
+        const base = Math.min(ancho, alto) / 540
+        // Campo de estrellas: cada una sale del fondo, crece al acercarse y se
+        // va de largo por una esquina; al salir vuelve al fondo, en otro sitio.
         ctx.fillStyle = '#eaf1ff'
         for (const estrella of estrellas) {
-          const brillo = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * estrella.v + estrella.f))
-          ctx.globalAlpha = brillo
+          estrella.z -= estrella.v * paso
+          const px = cx + (estrella.x / estrella.z) * (ancho / 2)
+          const py = cy + (estrella.y / estrella.z) * (alto / 2)
+          if (
+            estrella.z <= 0.02 ||
+            px < -60 ||
+            px > ancho + 60 ||
+            py < -60 ||
+            py > alto + 60
+          ) {
+            estrella.z = 1
+            estrella.x = (Math.random() - 0.5) * 2.2
+            estrella.y = (Math.random() - 0.5) * 2.2
+            continue
+          }
+          // Cerca (z chico) brilla más y es más gorda; lejos casi no se ve.
+          const cerca = 1 - estrella.z
+          const titileo = 0.6 + 0.4 * Math.sin(t * 3 + estrella.f)
+          const brillo = (0.12 + cerca * 0.88) * titileo
+          const radio = Math.max(0.4, estrella.r * (0.35 + cerca * 2.4) * base)
+          ctx.globalAlpha = Math.min(1, brillo)
           ctx.beginPath()
-          ctx.arc(estrella.x * ancho, estrella.y * alto, estrella.r, 0, Math.PI * 2)
+          ctx.arc(px, py, radio, 0, Math.PI * 2)
           ctx.fill()
-        }
-        // El cometa cruza cada nueve segundos, de arriba a la izquierda.
-        const vuelta = (t % 9) / 9
-        if (vuelta < 0.45) {
-          const avance = vuelta / 0.45
-          const x = (-0.15 + avance * 1.2) * ancho
-          const y = (0.1 + avance * 0.55) * alto
-          const largo = ancho * 0.22
-          const rastro = ctx.createLinearGradient(x, y, x - largo, y - largo * 0.45)
-          rastro.addColorStop(0, 'rgba(233, 241, 255, 0.95)')
-          rastro.addColorStop(1, 'rgba(233, 241, 255, 0)')
-          ctx.globalAlpha = Math.sin(avance * Math.PI)
-          ctx.strokeStyle = rastro
-          ctx.lineWidth = 2
+          // El halo: un círculo más ancho y transparente, sin shadowBlur.
+          ctx.globalAlpha = Math.min(0.35, brillo * 0.3)
           ctx.beginPath()
-          ctx.moveTo(x, y)
-          ctx.lineTo(x - largo, y - largo * 0.45)
-          ctx.stroke()
+          ctx.arc(px, py, radio * 2.6, 0, Math.PI * 2)
+          ctx.fill()
         }
         ctx.globalAlpha = 1
       }}

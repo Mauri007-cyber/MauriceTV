@@ -221,6 +221,17 @@ code {
   color: var(--muted);
 }
 
+/* El lema del inicio: una frase corta arriba, debajo de la fecha. */
+.lema {
+  margin: 10px 0 0;
+  font-family: var(--mono);
+  font-size: clamp(9.5px, 0.78vw, 11px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--cyan) 72%, #fff);
+}
+
 /* La cabecera no se aprieta: la pildora no se corta y la rueda queda a la vista. */
 .shell--diseno .top-actions {
   flex-shrink: 0;

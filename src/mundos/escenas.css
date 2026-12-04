@@ -435,25 +435,109 @@
   }
 }
 
+/* El glitch de Twitch vuelve, ahora constante y asimétrico: la tarjeta da un
+   tirón de vez en cuando y el fondo lleva bandas de color partido. */
 .mundo.is-foco .esc--twitch {
-  animation: glitch 320ms 60ms steps(2, end) both;
+  animation: glitch 6.4s steps(1, end) infinite;
 }
 
 @keyframes glitch {
-  0% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(calc(-6 * var(--u)));
-  }
-  50% {
-    transform: translateX(calc(5 * var(--u)));
-  }
-  75% {
-    transform: translateX(calc(-2 * var(--u)));
-  }
+  0%,
+  39.5%,
+  41%,
+  76%,
+  77.5%,
   100% {
     transform: translateX(0);
+  }
+  40% {
+    transform: translateX(calc(-6 * var(--u)));
+  }
+  40.5% {
+    transform: translateX(calc(5 * var(--u)));
+  }
+  76.5% {
+    transform: translateX(calc(-2 * var(--u)));
+  }
+}
+
+.esc--twitch .glitch {
+  inset: -8%;
+  opacity: 0.4;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, #00e0ff 45%, transparent) 22%,
+      transparent 40%
+    ),
+    linear-gradient(
+      270deg,
+      transparent,
+      color-mix(in srgb, #ff2bd6 40%, transparent) 26%,
+      transparent 44%
+    );
+  animation: glitch-fondo 7.3s steps(1, end) infinite;
+  animation-delay: var(--pose);
+}
+
+.esc--twitch .glitch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      0deg,
+      transparent 34%,
+      color-mix(in srgb, #eaf6ff 18%, transparent) 35%,
+      transparent 37%
+    ),
+    linear-gradient(
+      0deg,
+      transparent 68%,
+      color-mix(in srgb, #ff2bd6 20%, transparent) 69%,
+      transparent 71%
+    );
+  transform: translateX(-10%);
+  animation: glitch-banda 5.7s steps(1, end) infinite;
+}
+
+@keyframes glitch-fondo {
+  0%,
+  86%,
+  100% {
+    transform: none;
+    opacity: 0.35;
+  }
+  87% {
+    transform: translate3d(calc(-8 * var(--u)), calc(2 * var(--u)), 0);
+    opacity: 0.8;
+  }
+  88.5% {
+    transform: translate3d(calc(6 * var(--u)), calc(-3 * var(--u)), 0);
+    opacity: 0.55;
+  }
+  90% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes glitch-banda {
+  0%,
+  78%,
+  100% {
+    transform: translateX(-10%);
+  }
+  79% {
+    transform: translateX(22%);
+  }
+  80.5% {
+    transform: translateX(-18%);
+  }
+  82% {
+    transform: translateX(-10%);
   }
 }
 
@@ -489,5 +573,101 @@
 
 .mundo.is-foco .esc--spotify .barra {
   animation-duration: calc(0.5s + var(--i) * 0.01s);
+}
+
+/* Las barras llevan picos cálidos arriba: naranjas, amarillos y rojos que suben
+   y bajan a su ritmo, como un volumen que late. */
+.esc--spotify .barra {
+  overflow: hidden;
+}
+
+.esc--spotify .barra::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    to top,
+    transparent 52%,
+    #ffd166 74%,
+    #ff9f1c 88%,
+    #ff4d4d
+  );
+  transform-origin: bottom;
+  animation: pico calc(0.7s + var(--i) * 0.03s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) - var(--i) * 0.05s);
+}
+
+@keyframes pico {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Netflix: brasas que suben del telón y un barrido de luz sobre la tarjeta, así
+   el telón de entrada no es lo único que se mueve. */
+.esc--netflix .brasa {
+  bottom: -4%;
+  left: calc(8% + var(--i) * 11%);
+  width: calc(3 * var(--u));
+  height: calc(3 * var(--u));
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 214, 170, 0.9), transparent 70%);
+  animation: brasa calc(6s + var(--i) * 0.9s) linear infinite;
+  animation-delay: calc(var(--pose) + var(--i) * -1.3s);
+}
+
+@keyframes brasa {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(-64 * var(--u))) scale(1);
+  }
+}
+
+.esc--netflix .barrido {
+  inset: -20%;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 42%,
+    color-mix(in srgb, var(--m4) 40%, transparent) 50%,
+    transparent 58%
+  );
+  animation: barrido 9s ease-in-out infinite;
+  animation-delay: var(--pose);
+}
+
+@keyframes barrido {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateX(-40%);
+  }
+  40% {
+    opacity: 0.7;
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: translateX(40%);
+  }
+}
+
+/* Sin foco también se paran las capas de atrás: la pausa de `.anda` no baja a
+   los pseudo-elementos. */
+.mundo:not(.is-foco) .esc--twitch .glitch::after,
+.mundo:not(.is-foco) .esc--spotify .barra::after {
+  animation-play-state: paused;
 }
 

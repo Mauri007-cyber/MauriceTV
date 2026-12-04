@@ -405,11 +405,6 @@ body {
   grid-row: 1;
 }
 
-/* Nivel póster: no corre nada, ni el mundo que tiene el foco. */
-.rejilla--poster .anda {
-  animation-play-state: paused !important;
-}
-
 /* La tele es 16:9; en una ventana estrecha se baja a dos columnas. */
 @media (max-width: 1000px) {
   .rejilla,

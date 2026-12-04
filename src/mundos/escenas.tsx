@@ -44,6 +44,11 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
         {Array.from({ length: 7 }, (_, i) => (
           <Hoja key={i} clase="cinta anda" estilo={{ '--i': i }} />
         ))}
+        {/* Brasas que suben y un barrido de luz: el telón no se queda parado. */}
+        {Array.from({ length: 5 }, (_, i) => (
+          <Hoja key={i} clase="brasa anda" estilo={{ '--i': i }} />
+        ))}
+        <Hoja clase="barrido anda" />
         <Hoja clase="telon telon--i" />
         <Hoja clase="telon telon--d" />
       </>
@@ -122,6 +127,8 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
   if (id === 'twitch') {
     return (
       <>
+        {/* El glitch del artifact de Claude, de fondo y de forma asimétrica. */}
+        <Hoja clase="glitch anda" />
         {Array.from({ length: 4 }, (_, i) => (
           <span key={i} className="col anda" style={{ ['--i' as string]: i }}>
             {Array.from({ length: 5 }, (_, j) => (

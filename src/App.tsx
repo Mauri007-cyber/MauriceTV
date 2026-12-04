@@ -8,16 +8,7 @@ import { createKiosk } from './kiosk'
 import type { Kiosk } from './kiosk'
 import Core from './Core'
 import Mundo from './mundos/Mundo'
-import {
-  EFECTOS,
-  atarVisibilidad,
-  correAlgo,
-  gobernar,
-  guardarEfectos,
-  leerEfectos,
-  vigilarFps,
-} from './mundos/ritmo'
-import type { Efectos } from './mundos/ritmo'
+import { atarVisibilidad, vigilarFps } from './mundos/ritmo'
 import Esqueleto from './mundos/esqueleto'
 import { atarElastico } from './mundos/elastico.mjs'
 import {
@@ -107,11 +98,10 @@ export default function App() {
   const [qr, setQr] = useState<string | null>(null)
   const [embeds, setEmbeds] = useState<Record<string, string>>(readEmbeds)
   const [pins, setPins] = useState<string[]>(() => readIds(PINS_KEY))
-  // Nivel de Efectos: cuánto se mueve el mundo que vive (Ajustes).
-  const [efectos, setEfectos] = useState<Efectos>(leerEfectos)
-  // El vigilante de fps lee el nivel sin depender del render.
-  const efectosRef = useRef(efectos)
-  efectosRef.current = efectos
+  // Si la tele no llega, se sueltan los lienzos (lo caro) y quedan las escenas
+  // CSS: el vigilante de fps lo decide sin pasar por el render.
+  const [ligero, setLigero] = useState(false)
+  const ligeroRef = useRef(false)
   const [cursorOn, setCursorOn] = useState(false)
   const [media, setMedia] = useState<MediaState>('idle')
   // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
@@ -226,25 +216,23 @@ export default function App() {
       mundo.style.removeProperty('--tx')
       mundo.style.removeProperty('--ty')
     }
-    gobernar(grid, grid.querySelector<HTMLElement>('.mundo.is-foco'), efectos)
-  }, [focus, efectos, pins])
+  }, [focus, pins])
 
   // Con la pestaña oculta no late nada y, si la tele se queda corta dibujando,
   // el nivel baja solo antes de que se note.
   useEffect(() => atarVisibilidad(), [])
-  useEffect(() => {
-    vigilarFps(() => {
-      const actual = efectosRef.current
-      // En Póster ya no hay nada que bajar: sin esto avisaba en bucle.
-      if (actual === 'poster') return
-      const siguiente: Efectos = actual === 'vivo' ? 'suave' : 'poster'
-      efectosRef.current = siguiente
-      setEfectos(siguiente)
-      guardarEfectos(siguiente)
-      notify('Bajé los efectos: la tele iba justa')
-    })
-    return () => vigilarFps(null)
+  const aligerar = useCallback(() => {
+    // Ya se soltaron los lienzos: sin esto avisaba en bucle.
+    if (ligeroRef.current) return
+    ligeroRef.current = true
+    setLigero(true)
+    notify('La tele va justa: suelto los lienzos y sigo con las escenas')
   }, [notify])
+
+  useEffect(() => {
+    vigilarFps(aligerar)
+    return () => vigilarFps(null)
+  }, [aligerar])
 
   // La tele estira el contenido al empujar hacia donde no hay más, como las
   // Dynamic Island, y lo devuelve solo al soltar.
@@ -808,6 +796,7 @@ export default function App() {
             <div>
               <p className="reloj">{now}</p>
               <p className="fecha">{diaHoy()}</p>
+              <p className="lema">Mi tele, mis normas</p>
             </div>
           </div>
           <div className="top-actions">
@@ -847,7 +836,7 @@ export default function App() {
         {view === 'home' && (
           <>
             <div
-              className={`rejilla${correAlgo(efectos) ? '' : ' rejilla--poster'}${sinMando ? ' rejilla--qr' : ''}`}
+              className={`rejilla${sinMando ? ' rejilla--qr' : ''}`}
               ref={gridRef}
               onMouseMove={(event) => inclinar(event.clientX, event.clientY)}
             >
@@ -857,7 +846,7 @@ export default function App() {
                   app={app}
                   index={index}
                   foco={focus === index}
-                  viva={correAlgo(efectos) && focus === index}
+                  viva={focus === index && !ligero}
                   pinFoco={pinFocus === index}
                   marcada={pins.includes(app.id)}
                   onFoco={() => setFocus(index)}
@@ -896,24 +885,6 @@ export default function App() {
               <button type="button" className="ghost" onClick={() => setView('home')}>
                 ← Volver a apps
               </button>
-            </div>
-            <div className="row">
-              <span className="muted small">Efectos</span>
-              {EFECTOS.map((opcion) => (
-                <button
-                  key={opcion.id}
-                  type="button"
-                  className={`ghost${efectos === opcion.id ? ' is-on' : ''}`}
-                  title={opcion.pista}
-                  aria-pressed={efectos === opcion.id}
-                  onClick={() => {
-                    setEfectos(opcion.id)
-                    guardarEfectos(opcion.id)
-                  }}
-                >
-                  {opcion.nombre}
-                </button>
-              ))}
             </div>
             <div className="row">
               <code>sala {room}</code>
@@ -1038,16 +1009,10 @@ export default function App() {
                 onBlur={() => saveRemoteBase(remoteBase)}
               />
             </label>
-            {APPS.filter((app) => app.embeddable).map((app) => (
-              <label key={app.id}>
-                {app.name} · vídeo, canal o playlist
-                <input
-                  value={embeds[app.id] ?? ''}
-                  placeholder={app.id === 'twitch' ? 'midudev' : 'https://…'}
-                  onChange={(event) => saveEmbed(app.id, event.target.value)}
-                />
-              </label>
-            ))}
+            <p className="muted small">
+              El enlace de YouTube, Twitch o Spotify se pega en la propia app, en el
+              reproductor, y se cambia ahí cuando se quiera.
+            </p>
           </section>
         )}
       </main>
