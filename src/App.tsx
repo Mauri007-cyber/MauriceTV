@@ -28,6 +28,15 @@ type Overlay = { kind: 'app'; app: AppDef } | null
 
 const EMBED_KEY = 'salon.embed'
 const PINS_KEY = 'salon.pins'
+// Los pasos del autodiagnóstico de la actualización, como los enseña Ajustes:
+// el kiosco manda `paso` cuando algo falla.
+const PASOS: Record<string, string> = {
+  bajar: 'bajar el setup',
+  sha256: 'comprobar el SHA256',
+  firma: 'comprobar la firma',
+  guardar: 'guardar el setup',
+  lanzar: 'lanzar el instalador',
+}
 
 function readEmbeds(): Record<string, string> {
   try {
@@ -126,8 +135,14 @@ export default function App() {
     // De donde saca la version el kiosco (instalado.txt o version.txt): si
     // dice una que no es, aqui se ve por que.
     origen?: string
-    // Lo pone el kiosco si la ultima actualizacion no pudo ni lanzarse.
-    falloActualizar?: { mensaje: string; version: string; cuando: number } | null
+    // Lo pone el kiosco si la ultima actualizacion no pudo ni lanzarse, con
+    // el paso en el que se quedo (bajar, sha256, firma, guardar o lanzar).
+    falloActualizar?: {
+      mensaje: string
+      version: string
+      cuando: number
+      paso?: string
+    } | null
   } | null>(null)
   const [actualizando, setActualizando] = useState(false)
   // Aviso de volumen en la tele (el sistema no da el nivel: solo la accion).
@@ -187,7 +202,12 @@ export default function App() {
       return
     }
     if (!app.embeddable) {
-      const win = window.open(app.url, '_blank')
+      // El reproductor que hubiera dentro se cierra: si no, se queda sonando
+      // detrás de la app nueva.
+      setOverlay(null)
+      // Un solo nombre de ventana: al cambiar de app se navega la misma
+      // pestaña en vez de dejar Netflix abierto (y sonando) por detrás.
+      const win = window.open(app.url, 'mauricetv-app')
       if (win) {
         win.opener = null
         return
@@ -1041,7 +1061,8 @@ export default function App() {
               )}
               {version?.falloActualizar && (
                 <span className="muted small">
-                  · no pude lanzar la actualización a {version.falloActualizar.version}:{' '}
+                  · la actualización a {version.falloActualizar.version} falló al{' '}
+                  {PASOS[version.falloActualizar.paso ?? 'bajar']}:{' '}
                   {version.falloActualizar.mensaje}
                 </span>
               )}

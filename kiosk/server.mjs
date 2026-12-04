@@ -480,12 +480,26 @@ async function instalar(url, version, sumasUrl, firmaUrl) {
   }
   const destino = join(process.env.TEMP || process.env.TMP || '.', 'MauriceTV-setup.exe')
   const respuesta = await fetch(url, { signal: AbortSignal.timeout(180000) })
-  if (!respuesta.ok) return false
+  if (!respuesta.ok) {
+    estado.actualizacion = {
+      paso: 'bajar',
+      mensaje: `la descarga respondio ${respuesta.status}`,
+      version,
+      cuando: Date.now(),
+    }
+    console.error('la descarga del setup respondio', respuesta.status)
+    return false
+  }
   const datos = Buffer.from(await respuesta.arrayBuffer())
   // Sin SHA256SUMS y SHA256SUMS.sig validos no se instala nada: si alguien
   // cambia el setup de la release, la firma no cuadra y el kiosco no lo abre.
   if (!sumasUrl || !firmaUrl) {
-    estado.actualizacion = { mensaje: 'la release no trae firma', version, cuando: Date.now() }
+    estado.actualizacion = {
+      paso: 'firma',
+      mensaje: 'la release no trae firma',
+      version,
+      cuando: Date.now(),
+    }
     console.error('la release no trae firma; no instalo')
     return false
   }
@@ -500,6 +514,7 @@ async function instalar(url, version, sumasUrl, firmaUrl) {
     firma = Buffer.from(await rFirma.arrayBuffer())
   } catch (error) {
     estado.actualizacion = {
+      paso: 'bajar',
       mensaje: `no pude bajar la firma: ${String(error)}`,
       version,
       cuando: Date.now(),
@@ -508,14 +523,24 @@ async function instalar(url, version, sumasUrl, firmaUrl) {
     return false
   }
   if (!firmaVale(sumas, firma, CLAVE_PUBLICA)) {
-    estado.actualizacion = { mensaje: 'la firma de la actualizacion no vale', version, cuando: Date.now() }
+    estado.actualizacion = {
+      paso: 'firma',
+      mensaje: 'la firma de la actualizacion no vale',
+      version,
+      cuando: Date.now(),
+    }
     console.error('la firma de la actualizacion no vale')
     return false
   }
   const nombre = String(url).split('/').pop()
   const esperado = hashEnSumas(sumas, nombre)
   if (!esperado || esperado !== sha256Hex(datos)) {
-    estado.actualizacion = { mensaje: 'el sha256 del setup no coincide', version, cuando: Date.now() }
+    estado.actualizacion = {
+      paso: 'sha256',
+      mensaje: 'el sha256 del setup no coincide',
+      version,
+      cuando: Date.now(),
+    }
     console.error('el sha256 del setup no coincide')
     return false
   }
@@ -524,7 +549,12 @@ async function instalar(url, version, sumasUrl, firmaUrl) {
   try {
     writeFileSync(destino, datos)
   } catch (error) {
-    estado.actualizacion = { mensaje: String(error), version, cuando: Date.now() }
+    estado.actualizacion = {
+      paso: 'guardar',
+      mensaje: String(error),
+      version,
+      cuando: Date.now(),
+    }
     console.error('no pude escribir el setup:', String(error))
     return false
   }
@@ -539,7 +569,12 @@ async function instalar(url, version, sumasUrl, firmaUrl) {
   try {
     escribirLanzador(lanzador)
   } catch (error) {
-    estado.actualizacion = { mensaje: String(error), version, cuando: Date.now() }
+    estado.actualizacion = {
+      paso: 'lanzar',
+      mensaje: String(error),
+      version,
+      cuando: Date.now(),
+    }
     console.error('no pude escribir el .cmd:', String(error))
     return false
   }
@@ -548,7 +583,7 @@ async function instalar(url, version, sumasUrl, firmaUrl) {
   // puede retener el .cmd recien escrito, asi que se reintenta una vez.
   const fallo = await lanzarConReintento(lanzador, destino)
   if (fallo) {
-    estado.actualizacion = { mensaje: fallo, version, cuando: Date.now() }
+    estado.actualizacion = { paso: 'lanzar', mensaje: fallo, version, cuando: Date.now() }
     console.error('no pude lanzar el instalador:', fallo)
     return false
   }
@@ -975,6 +1010,31 @@ async function paintCursor() {
 
 async function openApp(url) {
   await findPanel()
+  // Una sola pestaña para las apps: si ya hay una abierta, se navega esa. Antes
+  // cada app abria una pestaña nueva y Netflix seguia sonando por detras al
+  // cambiar a otra app desde el mando.
+  if (appTarget) {
+    try {
+      const abierta = (await targets()).some((info) => info.targetId === appTarget)
+      if (abierta) {
+        if (!session) await attach(appTarget)
+        await cdp('Page.navigate', { url })
+        await cdp('Target.activateTarget', { targetId: appTarget }, false)
+        await hookFocus()
+        await new Promise((r) => setTimeout(r, 900))
+        point.x = 400
+        point.y = 300
+        await paintCursor()
+        broadcast({ t: 'state', open: true })
+        console.log('app cambiada', url)
+        return
+      }
+    } catch {
+      /* la pestaña se cerro por fuera: se abre una nueva */
+    }
+    appTarget = ''
+    session = ''
+  }
   const { targetId } = await cdp('Target.createTarget', { url, background: false, newWindow: false }, false)
   appTarget = targetId
   await cdp('Target.activateTarget', { targetId }, false)

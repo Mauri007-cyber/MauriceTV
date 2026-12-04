@@ -62,7 +62,10 @@ test('si el instalador no arranca, el kiosco no se cierra y el fallo se ve', () 
   // Antes salia igual y la tele se quedaba sin navegador y sin decir por que.
   assert.match(servidor, /function lanzarInstalador\(lanzador, destino\)/)
   assert.match(servidor, /if \(fallo\) \{/)
-  assert.match(servidor, /estado\.actualizacion = \{ mensaje: fallo, version, cuando: Date\.now\(\) \}/)
+  assert.match(
+    servidor,
+    /estado\.actualizacion = \{ paso: 'lanzar', mensaje: fallo, version, cuando: Date\.now\(\) \}/,
+  )
   assert.match(servidor, /falloActualizar: estado\.actualizacion/)
   // El navegador se cierra y el kiosco sale solo despues de lanzarlo bien.
   const lanzar = servidor.indexOf('estado.actualizacion = {')
@@ -148,4 +151,23 @@ test('si no se puede escribir el setup o el .cmd, el kiosco sigue vivo', () => {
   const antesCmd = servidor.lastIndexOf('try {', cmd)
   assert.ok(cmd > 0 && antesCmd > 0, 'escribir el .cmd va dentro de try')
   assert.match(servidor, /no pude escribir el \.cmd:/)
+})
+
+test('cambiar de app navega la misma pestaña y no deja Netflix detrás', () => {
+  // Antes cada app abría una pestaña nueva y Netflix seguía sonando por
+  // detrás al cambiar a otra desde el mando.
+  const abrir = servidor.slice(servidor.indexOf('async function openApp(url)'))
+  assert.match(abrir, /Page.navigate/)
+  const navegar = abrir.indexOf('Page.navigate')
+  const crear = abrir.indexOf('Target.createTarget')
+  assert.ok(navegar > 0 && crear > navegar, 'la app nueva abre otra pestaña en vez de reusar la que hay')
+})
+
+test('el autodiagnóstico dice en qué paso falló la actualización', () => {
+  // Ajustes enseña bajar, SHA256, firma o lanzar (y guardar el setup).
+  for (const paso of ['bajar', 'sha256', 'firma', 'lanzar', 'guardar']) {
+    assert.match(servidor, new RegExp(`paso: '${paso}'`), `falta el paso ${paso}`)
+  }
+  // Una descarga que responde mal también se apunta, no se pierde.
+  assert.match(servidor, /la descarga respondio/)
 })

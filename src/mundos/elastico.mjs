@@ -27,6 +27,15 @@ const SOLTAR_MS = 120
 const VUELTA_MS = 420
 
 /**
+ * Desde qué borde se estira: el del lado hacia el que tira el gesto. Un scroll
+ * hacia arriba (dy negativo) tira del contenido hacia abajo, colgado del borde
+ * de arriba; antes se estiraba desde el de abajo y parecía ir al revés.
+ */
+export function origenDe(x, y) {
+  return `${x < 0 ? 'left' : 'right'} ${y < 0 ? 'top' : 'bottom'}`
+}
+
+/**
  * Resistencia del estiramiento, con la curva de Apple. Firmado: a la derecha o
  * abajo positivo, a la izquierda o arriba negativo. Sin desplazamiento no hay
  * estiramiento.
@@ -59,7 +68,7 @@ export function atarElastico(elemento) {
     const alto = Math.max(1, marco.clientHeight)
     const sx = 1 + Math.abs(x) / ancho
     const sy = 1 + Math.abs(y) / alto
-    marco.style.transformOrigin = `${x < 0 ? 'right' : 'left'} ${y < 0 ? 'bottom' : 'top'}`
+    marco.style.transformOrigin = origenDe(x, y)
     marco.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`
   }
 

@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 // El medidor vive en .mjs justo para poder probarlo así, sin navegador.
 import { crearMedidorFps, crearVigilanteFps } from '../src/mundos/medidor.mjs'
-import { estirar, TOPE } from '../src/mundos/elastico.mjs'
+import { estirar, origenDe, TOPE } from '../src/mundos/elastico.mjs'
+// La cuenta del inicio: ¿cabe la rejilla debajo del título?
+import { medirInicio, tamano } from '../src/mundos/rejilla.mjs'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 // Todo el CSS que se pinta: el del panel y el del diseño «Mundos».
@@ -349,6 +351,48 @@ test('Apple TV+ tiene vida constante, no solo al enfocar', () => {
   assert.match(css, /\.esc--appletv \.chispa \{/)
 })
 
+test('el estiramiento se cuelga del borde del gesto, no del contrario', () => {
+  // Subir dos dedos (dy negativo) tira del contenido hacia abajo: se estira
+  // desde el borde de arriba. Antes lo hacía desde el de abajo y se veía al
+  // revés.
+  assert.equal(origenDe(0, -10), 'right top')
+  assert.equal(origenDe(0, 10), 'right bottom')
+  assert.equal(origenDe(-10, 0), 'left bottom')
+  assert.equal(origenDe(12, 0), 'right bottom')
+})
+
+test('el título no aprieta la rejilla a 1080p ni a 720p', () => {
+  const styles = readFileSync(join(src, 'styles.css'), 'utf8')
+  const grande = medirInicio(styles, 1920, 1080)
+  const baja = medirInicio(styles, 1280, 720)
+  assert.ok(grande.cabe, `a 1080p la rejilla se sale: aire ${grande.aire.toFixed(1)} px`)
+  assert.ok(baja.cabe, `a 720p la rejilla se sale: aire ${baja.aire.toFixed(1)} px`)
+  assert.ok(grande.aire >= 24, `a 1080p solo quedan ${grande.aire.toFixed(1)} px de aire`)
+  assert.ok(baja.aire >= 24, `a 720p solo quedan ${baja.aire.toFixed(1)} px de aire`)
+  // Y sigue siendo un titular de verdad, no la nota de 10 px de antes.
+  assert.ok(tamano(styles, '.lema', 1920, 1080) >= 28)
+  assert.ok(tamano(styles, '.lema', 1280, 720) >= 18)
+})
+
+test('el aire de la cabecera escala en una ventana baja', () => {
+  const styles = readFileSync(join(src, 'styles.css'), 'utf8')
+  assert.match(styles, /\.shell \{[\s\S]{0,500}padding: calc\(22 \* var\(--u\)\) 22px;/)
+  assert.match(styles, /gap: calc\(20 \* var\(--u\)\);/)
+  assert.match(styles, /\.stage \{[\s\S]{0,400}padding: calc\(6 \* var\(--u\)\) 12px 0 6px;/)
+})
+
+test('Ajustes dice en qué paso falla la actualización', () => {
+  const app = appTexto()
+  for (const paso of ['bajar', 'sha256', 'firma', 'lanzar']) {
+    assert.match(app, new RegExp(`${paso}: '`), `falta el paso ${paso}`)
+  }
+  assert.match(app, /la actualización a \{version\.falloActualizar\.version\} falló al\{' '\}/)
+  assert.match(app, /PASOS\[version\.falloActualizar\.paso \?\? 'bajar'\]/)
+  // Y una app que no se deja incrustar se abre siempre en la misma pestaña:
+  // si no, Netflix se quedaba sonando en segundo plano.
+  assert.match(app, /window\.open\(app\.url, 'mauricetv-app'\)/)
+})
+
 test('Ajustes dice de dónde sale la versión y deja bajarla a mano', () => {
   const app = appTexto()
   // El kiosco manda el origen (instalado.txt o version.txt): si la versión
@@ -365,7 +409,7 @@ test('el lema es el título del panel, con el reloj debajo', () => {
   // mono de 10 px debajo de la fecha.
   assert.match(app, /<h1 className="lema">Mi tele, mis normas<\/h1>\n              <p className="reloj">/)
   assert.match(css, /\.lema \{\n  margin: 0;\n  font-family: var\(--font\);/)
-  assert.match(css, /font-size: clamp\(24px, 2\.3vw, 40px\)/)
+  assert.match(css, /font-size: clamp\(18px, 3\.15vh, 38px\)/)
   assert.match(css, /\.lema::after \{/)
 })
 
@@ -411,6 +455,15 @@ test('Max tiene órbitas y una viga, no solo el latido', () => {
   const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
   assert.match(escenas, /clase="orbita"/)
   assert.match(escenas, /clase="viga"/)
+  // Y más vida: el aro que rodea la marca y el grano que sube, también
+  // sin foco (como el telón de Netflix).
+  assert.match(escenas, /clase="aro-max"/)
+  assert.match(escenas, /clase="grano"/)
+  assert.match(css, /@keyframes aro-max \{/)
+  assert.match(css, /@keyframes grano \{/)
+  assert.match(css, /animation: aro-max 7\.5s linear infinite;/)
+  assert.match(css, /animation: grano 3\.4s linear infinite;/)
+  assert.match(escenas, /length: 3 \}, \(_, i\) => \(\n          <Hoja key=\{i\} clase="orbita"/)
   // Van sin `anda`: giran también en el póster, como el telón de Netflix.
   assert.doesNotMatch(escenas, /clase="orbita anda"/)
   assert.doesNotMatch(escenas, /clase="viga anda"/)
@@ -510,8 +563,9 @@ test('el estiramiento estira el panel, no la ventana que recorta', async () => {
   assert.ok(alto > 1, `el empujón tiene que estirar: ${shell.style.transform}`)
   // El stage se queda quieto: si se escala él, se recorta el contenido.
   assert.equal(caja.style.transform, undefined)
-  // El borde del gesto no se mueve: se estira desde el de enfrente.
-  assert.equal(shell.style.transformOrigin, 'left top')
+  // El borde del gesto no se mueve: se estira desde el de enfrente (scroll
+  // hacia abajo tira del contenido hacia arriba, colgado del borde de abajo).
+  assert.equal(shell.style.transformOrigin, 'right bottom')
   oyentes.wheel({ deltaX: 0, deltaY: -60 })
   assert.ok(escala() < alto, 'volver sobre lo andado deshace el estiramiento')
   await new Promise((listo) => setTimeout(listo, 140))
@@ -548,7 +602,7 @@ test('la tarjeta enfocada se inclina con el puntero', () => {
 test('Ajustes ensena el fallo si la actualizacion no pudo ni lanzarse', () => {
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
   assert.match(app, /falloActualizar/)
-  assert.match(app, /no pude lanzar la actualización a/)
+  assert.match(app, /la actualización a \{version\.falloActualizar\.version\} falló al/)
 })
 
 test('el estiramiento se resiste y tiene tope', () => {

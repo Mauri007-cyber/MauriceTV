@@ -368,9 +368,9 @@
    el fondo. Van sin `anda` (también en el póster) y con `screen` y colores
    más claros: antes eran violetas casi del color del fondo y no se veían. */
 .esc--max .orbita {
-  left: calc(4% + var(--i) * 60%);
-  top: calc(12% + var(--i) * 50%);
-  width: calc(74 * var(--u));
+  left: calc(2% + var(--i) * 30%);
+  top: calc(8% + var(--i) * 32%);
+  width: calc(66 * var(--u));
   aspect-ratio: 1;
   border-radius: 50%;
   pointer-events: none;
@@ -423,6 +423,56 @@
   100% {
     opacity: 0;
     transform: translateX(35%);
+  }
+}
+
+/* El aro que rodea la marca: una vuelta lenta con una luz que recorre el
+   borde, como un vinilo. Gira siempre, también en el póster. */
+.esc--max .aro-max {
+  left: 50%;
+  top: 46%;
+  width: calc(190 * var(--u));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 214deg,
+    color-mix(in srgb, #fff 30%, var(--m4)) 264deg,
+    color-mix(in srgb, var(--m3) 80%, transparent) 300deg,
+    transparent 340deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 97%, #000 97.6%);
+  mask: radial-gradient(closest-side, transparent 97%, #000 97.6%);
+  opacity: 0.8;
+  mix-blend-mode: screen;
+  animation: aro-max 7.5s linear infinite;
+}
+
+@keyframes aro-max {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* El grano de la proyección: líneas finas que suben despacio, siempre. */
+.esc--max .grano {
+  inset: -12%;
+  pointer-events: none;
+  opacity: 0.3;
+  mix-blend-mode: soft-light;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.16) 0 1px,
+    transparent 1px 4px
+  );
+  animation: grano 3.4s linear infinite;
+}
+
+@keyframes grano {
+  to {
+    background-position: 0 12px;
   }
 }
 
