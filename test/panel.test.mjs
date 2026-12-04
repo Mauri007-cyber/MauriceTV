@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 // El medidor vive en .mjs justo para poder probarlo así, sin navegador.
-import { crearMedidorFps } from '../src/mundos/medidor.mjs'
+import { crearMedidorFps, crearVigilanteFps } from '../src/mundos/medidor.mjs'
 import { estirar, TOPE } from '../src/mundos/elastico.mjs'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
@@ -215,7 +215,8 @@ test('solo un mundo vive: el que tiene el foco', () => {
   // El pool: el lienzo solo se monta en el mundo enfocado (y si la tele llega).
   assert.match(app, /viva=\{focus === index && !ligero\}/)
   assert.match(escenas, /if \(viva\) return <EstrellasVivas/)
-  assert.match(escenas, /if \(viva\) return <PlasmaVivo/)
+  assert.match(escenas, /viva \? \(/)
+  assert.match(escenas, /<PlasmaVivo onListo=\{onListo\} \/>/)
   // Solo hay un efecto, «vivo»: fuera los niveles de Póster y Suave.
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
   assert.doesNotMatch(ritmo, /EFECTOS|leerEfectos|playbackRate/)
@@ -262,13 +263,13 @@ test('la cuenta de frames va antes del tope de 30 por segundo', () => {
 
 test('el vigilante de fps suelta los lienzos si la tele va justa', () => {
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
-  assert.match(ritmo, /import \{ crearMedidorFps \} from '\.\/medidor\.mjs'/)
-  assert.match(ritmo, /if \(medidor\(ahora\)\) alBajar\?\.\(\)/)
+  assert.match(ritmo, /import \{ crearVigilanteFps \} from '\.\/medidor\.mjs'/)
+  assert.match(ritmo, /const aviso = medidor\(ahora\)\n  if \(aviso\) alBajar\?\.\(aviso\)/)
   // Y mide aunque no haya lienzo montado: un mundo de CSS enfocado no suscribe
   // nada, y antes eso paraba el pulso y con él al vigilante.
   assert.match(ritmo, /const hayConQuien = \(\) => latidos\.size > 0 \|\| alBajar !== null/)
   assert.match(ritmo, /if \(aviso\) arrancar\(\)/)
-  assert.match(appTexto(), /vigilarFps\(aligerar\)/)
+  assert.match(appTexto(), /vigilarFps\(ajustarLienzos\)/)
   assert.match(appTexto(), /suelto los lienzos/)
   // Ya no hay niveles de Efectos que elegir en Ajustes.
   assert.doesNotMatch(appTexto(), /EFECTOS\.map/)
@@ -285,8 +286,55 @@ test('un toque sin puntero elige el mundo con el foco', () => {
   )
 })
 
-test('el vigilante se para cuando ya no queda lienzo que cuidar', () => {
-  assert.match(appTexto(), /setLigero\(true\)[\s\S]{0,200}vigilarFps\(null\)/)
+test('el vigilante monta los lienzos otra vez si la tele se recupera', () => {
+  const app = appTexto()
+  // Se queda armado al soltar los lienzos: si se parara, no habría quien
+  // midiera la vuelta.
+  assert.match(app, /vigilarFps\(ajustarLienzos\)/)
+  assert.match(app, /suelto los lienzos/)
+  assert.match(app, /vuelvo con los lienzos/)
+  assert.doesNotMatch(app, /suelto los lienzos[\s\S]{0,220}vigilarFps\(null\)/)
+})
+
+test('el medidor suelta los lienzos y avisa cuando la tele se recupera', () => {
+  const vigilante = crearVigilanteFps()
+  const avisos = []
+  let t = 0
+  // 4 s a 20 fps: dos ventanas flojas seguidas, suelta los lienzos.
+  for (; t <= 4000; t += 50) {
+    const aviso = vigilante(t)
+    if (aviso) avisos.push(aviso)
+  }
+  assert.deepEqual(avisos, ['justa'])
+  // Y no vuelve al momento: hacen falta varias ventanas buenas seguidas.
+  for (; t <= 7000; t += 16.7) {
+    const aviso = vigilante(t)
+    if (aviso) avisos.push(aviso)
+  }
+  assert.deepEqual(avisos, ['justa'], 'no puede montar los lienzos con una sola ventana buena')
+  // 60 fps durante 9 s: vuelve con los lienzos, una sola vez.
+  for (; t <= 16000; t += 16.7) {
+    const aviso = vigilante(t)
+    if (aviso) avisos.push(aviso)
+  }
+  assert.deepEqual(avisos, ['justa', 'bien'])
+})
+
+test('YouTube, Prime y Max tienen vida propia', () => {
+  const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
+  // YouTube: estante de miniaturas que se desliza y aro de carga.
+  assert.match(escenas, /className="estante anda"/)
+  assert.match(escenas, /clase="aro anda"/)
+  assert.match(css, /@keyframes estante \{/)
+  assert.match(css, /@keyframes aro \{/)
+  // Prime: las estrellas se reflejan en el mar y los rótulos X-Ray.
+  assert.match(escenas, /clase="reflejo-estrellas anda"/)
+  assert.match(escenas, /className="xray"/)
+  assert.match(css, /@keyframes marea \{/)
+  // Max: el pulso de la marca y el borde con aberración, también con lienzo.
+  assert.match(escenas, /clase="latido anda"/)
+  assert.match(escenas, /clase="borde"/)
+  assert.match(css, /@keyframes latido \{/)
 })
 
 test('el lema del inicio va arriba, junto al reloj', () => {

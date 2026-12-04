@@ -225,20 +225,30 @@ export default function App() {
   // Con la pestaña oculta no late nada y, si la tele se queda corta dibujando,
   // el nivel baja solo antes de que se note.
   useEffect(() => atarVisibilidad(), [])
-  const aligerar = useCallback(() => {
-    // Ya se soltaron los lienzos: sin esto avisaba en bucle.
-    if (ligeroRef.current) return
-    ligeroRef.current = true
-    setLigero(true)
-    // Ya no queda lienzo que cuidar: el vigilante se para y deja de latir.
-    vigilarFps(null)
-    notify('La tele va justa: suelto los lienzos y sigo con las escenas')
-  }, [notify])
+  // El vigilante avisa en los dos sentidos: si la tele va justa se sueltan los
+  // lienzos y, si se recupera varias ventanas seguidas, vuelven. Sin esto se
+  // quedaba en ligero para siempre.
+  const ajustarLienzos = useCallback(
+    (aviso: 'justa' | 'bien') => {
+      const justa = aviso === 'justa'
+      if (justa === ligeroRef.current) return
+      ligeroRef.current = justa
+      setLigero(justa)
+      notify(
+        justa
+          ? 'La tele va justa: suelto los lienzos y sigo con las escenas'
+          : 'La tele se ha recuperado: vuelvo con los lienzos',
+      )
+    },
+    [notify],
+  )
 
   useEffect(() => {
-    vigilarFps(aligerar)
+    // Se queda armado siempre: si se parara al soltar los lienzos, no habría
+    // quien midiera la vuelta.
+    vigilarFps(ajustarLienzos)
     return () => vigilarFps(null)
-  }, [aligerar])
+  }, [ajustarLienzos])
 
   // La tele estira el contenido al empujar hacia donde no hay más, como las
   // Dynamic Island, y lo devuelve solo al soltar.

@@ -10,14 +10,17 @@
  * caro) y deja las escenas CSS; el pulso se lo avisa por `vigilarFps`.
  */
 
-import { crearMedidorFps } from './medidor.mjs'
+import { crearVigilanteFps } from './medidor.mjs'
+
+// Lo que dice el vigilante: soltar los lienzos o volver a montarlos.
+type Aviso = 'justa' | 'bien'
 
 type Latido = (ahora: number, dt: number) => void
 
 const latidos = new Set<Latido>()
 let marco = 0
 let ultimo = 0
-let alBajar: (() => void) | null = null
+let alBajar: ((aviso: Aviso) => void) | null = null
 
 // Respirar no necesita 60 por segundo: con 30 el ojo no lo nota y la tele
 // respira. Un lienzo que pide más se queda sin latidos. Ojo: este tope es del
@@ -25,13 +28,13 @@ let alBajar: (() => void) | null = null
 const MS_MINIMO = 32
 
 // Uno solo para toda la app: cada reinicio del pulso empieza ventana nueva.
-let medidor = crearMedidorFps()
+let medidor = crearVigilanteFps()
 
 // El pulso también late cuando solo hace falta medir: un mundo de CSS enfocado
 // no monta lienzo y, sin esto, el vigilante no medía nada.
 const hayConQuien = () => latidos.size > 0 || alBajar !== null
 
-export function vigilarFps(aviso: (() => void) | null): void {
+export function vigilarFps(aviso: ((indicacion: Aviso) => void) | null): void {
   alBajar = aviso
   if (aviso) arrancar()
   else if (!hayConQuien()) parar()
@@ -45,7 +48,8 @@ function latir(ahora: number): void {
   }
   // El vigilante va antes del tope: mide los frames reales, no los que el
   // pulso deja pasar.
-  if (medidor(ahora)) alBajar?.()
+  const aviso = medidor(ahora)
+  if (aviso) alBajar?.(aviso)
 
   if (!ultimo) ultimo = ahora
   const dt = ahora - ultimo
@@ -58,7 +62,7 @@ function latir(ahora: number): void {
 function arrancar(): void {
   if (marco || !hayConQuien()) return
   ultimo = 0
-  medidor = crearMedidorFps()
+  medidor = crearVigilanteFps()
   marco = requestAnimationFrame(latir)
 }
 

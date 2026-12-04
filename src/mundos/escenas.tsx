@@ -59,11 +59,18 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
     return (
       <>
         <Hoja clase="estrellas" />
+        {/* Las estrellas se reflejan en el mar, más despacio que el horizonte. */}
+        <Hoja clase="reflejo-estrellas anda" />
         {Array.from({ length: 3 }, (_, i) => (
           <Hoja key={i} clase="onda anda" estilo={{ '--i': i }} />
         ))}
         <Hoja clase="mar" />
         <Hoja clase="destello" />
+        {/* X-Ray: los rótulos tenues que salen al enfocar. */}
+        <span className="xray" aria-hidden="true">
+          <i>Dir. · Reparto</i>
+          <i>4K · HDR</i>
+        </span>
       </>
     )
   }
@@ -93,13 +100,21 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
   }
 
   if (id === 'max') {
-    // El plasma de verdad solo cuando Max es el mundo que vive.
-    if (viva) return <PlasmaVivo onListo={onListo} />
     return (
       <>
-        <Hoja clase="plasma plasma--a anda" />
-        <Hoja clase="plasma plasma--b anda" />
-        <Hoja clase="estatica" />
+        {/* El plasma de verdad solo cuando Max es el mundo que vive. */}
+        {viva ? (
+          <PlasmaVivo onListo={onListo} />
+        ) : (
+          <>
+            <Hoja clase="plasma plasma--a anda" />
+            <Hoja clase="plasma plasma--b anda" />
+            <Hoja clase="estatica" />
+          </>
+        )}
+        {/* El pulso de la marca y el borde con aberración van también con lienzo. */}
+        <Hoja clase="latido anda" />
+        <Hoja clase="borde" />
       </>
     )
   }
@@ -119,6 +134,14 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
         {Array.from({ length: 7 }, (_, i) => (
           <Hoja key={i} clase="prisma anda" estilo={{ '--i': i }} />
         ))}
+        {/* El estante de miniaturas se desliza despacio, como en su inicio. */}
+        <span className="estante anda" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <i key={i} className="miniatura" style={{ ['--i' as string]: i }} />
+          ))}
+        </span>
+        {/* Un aro de carga en la esquina: gira más rápido al enfocar. */}
+        <Hoja clase="aro anda" />
         <Hoja clase="progreso" />
       </>
     )

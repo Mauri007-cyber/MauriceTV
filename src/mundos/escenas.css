@@ -671,3 +671,164 @@
   animation-play-state: paused;
 }
 
+
+/* YouTube: un estante de miniaturas que se desliza despacio, como en su inicio,
+   y un aro de carga en la esquina que gira más rápido al enfocar. */
+.esc--youtube .estante {
+  left: 0;
+  right: auto;
+  bottom: calc(8% + 6 * var(--u));
+  display: flex;
+  gap: calc(8 * var(--u));
+  width: 150%;
+  animation: estante 24s linear infinite alternate;
+  animation-delay: var(--pose);
+}
+
+.esc--youtube .miniatura {
+  flex: 0 0 auto;
+  width: calc(66 * var(--u));
+  height: calc(38 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--m3) 26%, transparent),
+    rgba(255, 255, 255, 0.05)
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  opacity: calc(0.32 + var(--i) * 0.1);
+}
+
+@keyframes estante {
+  to {
+    transform: translateX(-30%);
+  }
+}
+
+.esc--youtube .aro {
+  top: calc(16 * var(--u));
+  right: calc(16 * var(--u));
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  border-radius: 50%;
+  border: calc(3 * var(--u)) solid rgba(255, 255, 255, 0.14);
+  border-top-color: var(--m3);
+  opacity: 0.5;
+  animation: aro 1.6s linear infinite;
+}
+
+@keyframes aro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mundo.is-foco .esc--youtube .aro {
+  opacity: 0.95;
+  animation-duration: 0.8s;
+}
+
+/* Prime: las estrellas se reflejan en el mar, más despacio que el horizonte, y
+   los rótulos X-Ray salen tenues al enfocar. */
+.esc--prime .reflejo-estrellas {
+  left: 0;
+  right: 0;
+  top: 56%;
+  height: 34%;
+  opacity: 0.42;
+  transform: scaleY(-0.8);
+  background-image:
+    radial-gradient(2px 2px at 14% 30%, #dcecff, transparent),
+    radial-gradient(1.4px 1.4px at 32% 58%, #cfe8ff, transparent),
+    radial-gradient(1.6px 1.6px at 48% 22%, #eaf4ff, transparent),
+    radial-gradient(1.2px 1.2px at 63% 66%, #cfe8ff, transparent),
+    radial-gradient(1.5px 1.5px at 78% 34%, #cfe8ff, transparent),
+    radial-gradient(1.2px 1.2px at 90% 60%, #eaf4ff, transparent);
+  animation: marea 13s ease-in-out infinite alternate;
+  animation-delay: var(--pose);
+}
+
+@keyframes marea {
+  to {
+    transform: scaleY(-0.72) translateY(calc(6 * var(--u)));
+    opacity: 0.3;
+  }
+}
+
+.esc--prime .xray {
+  left: calc(24 * var(--u));
+  bottom: calc(57 * var(--u));
+  display: grid;
+  gap: calc(5 * var(--u));
+  font-family: var(--mono);
+  font-size: calc(12 * var(--u));
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--m4) 80%, transparent);
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+.esc--prime .xray i {
+  font-style: normal;
+  justify-self: start;
+  padding: calc(3 * var(--u)) calc(7 * var(--u));
+  border-radius: calc(4 * var(--u));
+  border: 1px solid color-mix(in srgb, var(--m4) 30%, transparent);
+}
+
+.mundo.is-foco .esc--prime .xray {
+  opacity: 0.55;
+}
+
+/* Max: la marca da un latido lento y el borde lleva aberración cromática, con
+   el plasma de fondo o con el lienzo. */
+.esc--max .latido {
+  inset: -10%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    42% 36% at 50% 50%,
+    color-mix(in srgb, var(--m3) 46%, transparent),
+    transparent 70%
+  );
+  animation: latido 4.2s ease-in-out infinite;
+}
+
+@keyframes latido {
+  0%,
+  100% {
+    opacity: 0.1;
+    transform: scale(1);
+  }
+  12% {
+    opacity: 0.34;
+    transform: scale(1.04);
+  }
+  24% {
+    opacity: 0.14;
+    transform: scale(1.01);
+  }
+  36% {
+    opacity: 0.26;
+    transform: scale(1.03);
+  }
+  48% {
+    opacity: 0.12;
+    transform: scale(1);
+  }
+}
+
+.esc--max .borde {
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms ease;
+  box-shadow:
+    inset calc(5 * var(--u)) 0 calc(12 * var(--u)) calc(-6 * var(--u)) rgba(255, 43, 214, 0.6),
+    inset calc(-5 * var(--u)) 0 calc(12 * var(--u)) calc(-6 * var(--u)) rgba(0, 224, 255, 0.55);
+}
+
+.mundo.is-foco .esc--max .borde {
+  opacity: 0.75;
+}
