@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import './escenas.css'
+import Esqueleto from './esqueleto'
 import { EstrellasVivas, PlasmaVivo } from './vivo'
 
 /*
@@ -34,7 +35,7 @@ function Hoja({ clase, estilo }: { clase: string; estilo?: Record<string, string
   return <i className={clase} style={estilo as never} />
 }
 
-function capas(id: string, viva: boolean): ReactNode {
+function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
   const azar = azarDe(id)
 
   if (id === 'netflix') {
@@ -64,7 +65,7 @@ function capas(id: string, viva: boolean): ReactNode {
 
   if (id === 'disney') {
     // Con el foco, la noche la dibuja el lienzo; sin él, estas estrellas de póster.
-    if (viva) return <EstrellasVivas id="disney" />
+    if (viva) return <EstrellasVivas id="disney" onListo={onListo} />
     const estrellas = Array.from({ length: 44 }, (_, i) => ({
       i,
       left: `${(azar() * 96 + 2).toFixed(2)}%`,
@@ -88,7 +89,7 @@ function capas(id: string, viva: boolean): ReactNode {
 
   if (id === 'max') {
     // El plasma de verdad solo cuando Max es el mundo que vive.
-    if (viva) return <PlasmaVivo />
+    if (viva) return <PlasmaVivo onListo={onListo} />
     return (
       <>
         <Hoja clase="plasma plasma--a anda" />
@@ -146,9 +147,13 @@ function capas(id: string, viva: boolean): ReactNode {
 }
 
 export default function Escena({ id, viva = false }: { id: string; viva?: boolean }) {
+  // El esqueleto de carga se va con el primer frame del lienzo que vive (o al
+  // salir del foco): una tele lenta enseña un hueco que brilla, no un vacío.
+  const [listo, setListo] = useState(false)
   return (
     <span className={`esc esc--${id}`} aria-hidden="true">
-      {capas(id, viva)}
+      {viva && !listo && <Esqueleto clase="esc__esqueleto" />}
+      {capas(id, viva, () => setListo(true))}
     </span>
   )
 }

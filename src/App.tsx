@@ -18,6 +18,8 @@ import {
   vigilarFps,
 } from './mundos/ritmo'
 import type { Efectos } from './mundos/ritmo'
+import Esqueleto from './mundos/esqueleto'
+import { atarElastico } from './mundos/elastico.mjs'
 import {
   newRoom,
   readRemoteBase,
@@ -150,6 +152,7 @@ export default function App() {
   const kioskRef = useRef<Kiosk | null>(null)
   const playerBox = useRef<HTMLDivElement | null>(null)
   const gridRef = useRef<HTMLDivElement | null>(null)
+  const stageRef = useRef<HTMLDivElement | null>(null)
 
   const home = [
     ...pins.map((id) => appById(id)).filter((app): app is AppDef => app !== null),
@@ -242,6 +245,13 @@ export default function App() {
     })
     return () => vigilarFps(null)
   }, [notify])
+
+  // La tele estira el contenido al empujar hacia donde no hay más, como las
+  // Dynamic Island, y lo devuelve solo al soltar.
+  useEffect(() => {
+    const stage = stageRef.current
+    return stage ? atarElastico(stage) : undefined
+  }, [])
 
   // Solo dentro de salon-kiosk (?kiosk=1). Ahi si se puede tener Netflix de
   // verdad: el agente abre la web en otra pestaña y le pasa raton y teclas.
@@ -792,7 +802,7 @@ export default function App() {
 
   return (
     <div className="shell shell--diseno">
-      <main className="stage">
+      <main className="stage" ref={stageRef}>
         <header className="top">
           <div className="brandline">
             <div>
@@ -857,9 +867,13 @@ export default function App() {
               ))}
               {/* La ficha de emparejar va en la rejilla: así no tapa ninguna
                   tarjeta y desaparece sola al enlazar el primer mando. */}
-              {sinMando && qr && (
+              {sinMando && (
                 <aside className="pair">
-                  <img src={qr} alt="Código QR para abrir el mando" width={168} height={168} />
+                  {qr ? (
+                    <img src={qr} alt="Código QR para abrir el mando" width={168} height={168} />
+                  ) : (
+                    <Esqueleto clase="pair__esqueleto" ancho="168px" alto="168px" />
+                  )}
                   <p className="eyebrow">Mando · sin instalar</p>
                   <strong>Escanea y manda</strong>
                   <code>{remoteBase.replace(/^https?:\/\//, '')}</code>

@@ -477,3 +477,55 @@ body {
     transform: none;
   }
 }
+
+/* El esqueleto de carga: un hueco que brilla mientras llega lo de verdad. */
+.esqueleto {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: calc(8 * var(--u));
+  background: rgb(255 255 255 / 0.06);
+}
+
+.esqueleto::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.14) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: esqueleto 1.2s ease-in-out infinite;
+}
+
+@keyframes esqueleto {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Va encima de la tarjeta mientras el lienzo pinta su primer frame. */
+.esc__esqueleto {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* La ficha del QR, mientras el mando genera el codigo. */
+.pair__esqueleto {
+  margin: 0 auto;
+}
+
+/* La tele estira el borde, no la pagina: sin rebote del navegador. */
+.stage {
+  overscroll-behavior: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto::after {
+    animation: none;
+  }
+}

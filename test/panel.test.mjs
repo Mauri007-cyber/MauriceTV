@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 // El medidor vive en .mjs justo para poder probarlo así, sin navegador.
 import { crearMedidorFps } from '../src/mundos/medidor.mjs'
+import { estirar, TOPE } from '../src/mundos/elastico.mjs'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 // Todo el CSS que se pinta: el del panel y el del diseño «Mundos».
@@ -298,4 +299,30 @@ test('Ajustes ensena el fallo si la actualizacion no pudo ni lanzarse', () => {
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
   assert.match(app, /falloActualizar/)
   assert.match(app, /no pude lanzar la actualización a/)
+})
+
+test('el estiramiento se resiste y tiene tope', () => {
+  assert.equal(estirar(0), 0, 'sin empujón no hay estiramiento')
+  const poco = estirar(40)
+  const mucho = estirar(4000)
+  assert.ok(poco > 0, 'un empujón estira algo')
+  assert.ok(mucho > poco, 'más empujón estira más')
+  assert.ok(mucho <= TOPE + 0.001, 'nunca pasa del tope')
+  assert.ok(Math.abs(estirar(-40) + poco) < 0.001, 'estira hacia los dos lados')
+})
+
+test('los esqueletos de carga y el estiramiento van en todo', () => {
+  const app = appTexto()
+  assert.match(app, /from '\.\/mundos\/esqueleto'/)
+  assert.match(app, /atarElastico\(stage\)/)
+  assert.match(app, /<Esqueleto clase="pair__esqueleto"/)
+  const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
+  assert.match(escenas, /<Esqueleto clase="esc__esqueleto" \/>/)
+  assert.match(escenas, /if \(viva\) return <EstrellasVivas id="disney" onListo=\{onListo\} \/>/)
+  const vivo = readFileSync(join(src, 'mundos/vivo.tsx'), 'utf8')
+  assert.match(vivo, /alListo\.current\?\.\(\)/)
+  const css = readFileSync(join(src, 'mundos/mundos.css'), 'utf8')
+  assert.match(css, /\.esqueleto::after/)
+  assert.match(css, /prefers-reduced-motion/)
+  assert.match(css, /overscroll-behavior: none/)
 })

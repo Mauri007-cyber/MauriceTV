@@ -19,10 +19,12 @@ type Pintar = (
   dt: number,
 ) => void
 
-function Lienzo({ pintar }: { pintar: Pintar }) {
+function Lienzo({ pintar, onListo }: { pintar: Pintar; onListo?: () => void }) {
   const ref = useRef<HTMLCanvasElement | null>(null)
   const pintarRef = useRef(pintar)
   pintarRef.current = pintar
+  const alListo = useRef(onListo)
+  alListo.current = onListo
 
   useEffect(() => {
     const lienzo = ref.current
@@ -30,6 +32,7 @@ function Lienzo({ pintar }: { pintar: Pintar }) {
     const ctx = lienzo.getContext('2d')
     if (!ctx) return
     let t = 0
+    let pintado = false
     return suscribir((_, dt) => {
       const caja = lienzo.getBoundingClientRect()
       if (caja.width < 1 || caja.height < 1) return
@@ -45,6 +48,11 @@ function Lienzo({ pintar }: { pintar: Pintar }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, caja.width, caja.height)
       pintarRef.current(ctx, caja.width, caja.height, t, dt)
+      // Primer frame pintado: ya hay imagen, el esqueleto se puede ir.
+      if (!pintado) {
+        pintado = true
+        alListo.current?.()
+      }
     })
   }, [])
 
@@ -52,7 +60,7 @@ function Lienzo({ pintar }: { pintar: Pintar }) {
 }
 
 /** La noche de Disney: estrellas que titilan y un cometa que cruza. */
-export function EstrellasVivas({ id = 'disney' }: { id?: string }) {
+export function EstrellasVivas({ id = 'disney', onListo }: { id?: string; onListo?: () => void }) {
   const estrellas = useMemo(() => {
     const azar = azarDe(id)
     return Array.from({ length: 54 }, () => ({
@@ -95,12 +103,13 @@ export function EstrellasVivas({ id = 'disney' }: { id?: string }) {
         }
         ctx.globalAlpha = 1
       }}
+      onListo={onListo}
     />
   )
 }
 
 /** El plasma de Max: tres focos de luz que se mecen sin parar. */
-export function PlasmaVivo() {
+export function PlasmaVivo({ onListo }: { onListo?: () => void }) {
   const focos = [
     { x: 0.32, y: 0.42, r: 0.62, color: 'rgba(124, 92, 255, 0.55)', v: 0.11 },
     { x: 0.72, y: 0.62, r: 0.5, color: 'rgba(56, 30, 140, 0.7)', v: -0.16 },
@@ -122,6 +131,7 @@ export function PlasmaVivo() {
         }
         ctx.globalCompositeOperation = 'source-over'
       }}
+      onListo={onListo}
     />
   )
 }
