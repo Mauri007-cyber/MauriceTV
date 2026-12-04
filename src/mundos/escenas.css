@@ -97,27 +97,51 @@
   top: 0;
   bottom: 0;
   width: 50.5%;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--m1) 88%, #000),
-    var(--m2)
-  );
+  background:
+    linear-gradient(
+        115deg,
+        transparent 40%,
+        color-mix(in srgb, var(--m4) 28%, transparent) 50%,
+        transparent 60%
+      )
+      0% 0 / 220% 100% no-repeat,
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--m1) 88%, #000),
+      var(--m2)
+    );
   transition: transform 1200ms cubic-bezier(0.33, 0.8, 0.28, 1);
-  animation: marea-telon calc(13s + var(--i) * 1.1s) ease-in-out infinite alternate;
-  animation-delay: calc(var(--pose) + var(--i) * -1.2s);
+  animation:
+    marea-telon calc(9s + var(--i) * 1.4s) ease-in-out infinite alternate,
+    brillo-telon calc(7s + var(--i) * 1.2s) linear infinite;
+  animation-delay:
+    calc(var(--pose) + var(--i) * -1.2s),
+    calc(var(--pose) + var(--i) * -2.4s);
 }
 
+/* Vaivén claro, en las dos mitades al revés (--sentido) y con una luz que
+   cruza el telón: así, sin foco, se ve que está vivo en vez de parado. */
 @keyframes marea-telon {
   from {
-    translate: 0 1.2%;
+    translate: calc(var(--sentido) * 7%) 2%;
   }
   to {
-    translate: 0 -1.2%;
+    translate: calc(var(--sentido) * -7%) -2%;
+  }
+}
+
+@keyframes brillo-telon {
+  from {
+    background-position: 0% 0, 0 0;
+  }
+  to {
+    background-position: 140% 0, 0 0;
   }
 }
 
 .telon--i {
   --i: 0;
+  --sentido: 1;
   left: 0;
   transform: translate3d(0, 0, 0);
   box-shadow: 2px 0 24px rgba(255, 106, 94, 0.35);
@@ -125,6 +149,7 @@
 
 .telon--d {
   --i: 1;
+  --sentido: -1;
   right: 0;
   transform: translate3d(0, 0, 0);
   box-shadow: -2px 0 24px rgba(255, 106, 94, 0.35);
@@ -340,44 +365,48 @@
 }
 
 /* Max: dos orbes de luz que giran en sentidos opuestos y una viga que barre
-   el fondo, con el plasma de lienzo o con las capas de póster. */
+   el fondo. Van sin `anda` (también en el póster) y con `screen` y colores
+   más claros: antes eran violetas casi del color del fondo y no se veían. */
 .esc--max .orbita {
-  left: calc(4% + var(--i) * 62%);
-  top: calc(14% + var(--i) * 48%);
-  width: calc(64 * var(--u));
+  left: calc(4% + var(--i) * 60%);
+  top: calc(12% + var(--i) * 50%);
+  width: calc(74 * var(--u));
   aspect-ratio: 1;
   border-radius: 50%;
   pointer-events: none;
-  filter: blur(calc(16 * var(--u)));
-  opacity: 0.6;
+  filter: blur(calc(14 * var(--u)));
+  opacity: 0.8;
+  mix-blend-mode: screen;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--m3) 88%, transparent),
-    transparent 68%
+    color-mix(in srgb, #fff 34%, var(--m3)) 0%,
+    color-mix(in srgb, var(--m3) 72%, transparent) 44%,
+    transparent 70%
   );
-  animation: orbita calc(9s + var(--i) * 2.5s) ease-in-out infinite alternate;
+  animation: orbita calc(8s + var(--i) * 2.5s) ease-in-out infinite alternate;
   animation-delay: calc(var(--pose) + var(--i) * -2.2s);
 }
 
 @keyframes orbita {
   from {
-    transform: translate(-24%, 12%) scale(0.85);
+    transform: translate(-40%, 20%) scale(0.7);
   }
   to {
-    transform: translate(26%, -18%) scale(1.25);
+    transform: translate(45%, -30%) scale(1.4);
   }
 }
 
 .esc--max .viga {
   inset: -20%;
   pointer-events: none;
+  mix-blend-mode: screen;
   background: linear-gradient(
     100deg,
     transparent 44%,
-    color-mix(in srgb, var(--m4) 50%, transparent) 50%,
+    color-mix(in srgb, var(--m4) 72%, transparent) 50%,
     transparent 56%
   );
-  animation: viga 7.5s ease-in-out infinite;
+  animation: viga 6s ease-in-out infinite;
   animation-delay: var(--pose);
 }
 
@@ -388,7 +417,7 @@
     transform: translateX(-35%);
   }
   45% {
-    opacity: 0.8;
+    opacity: 0.9;
   }
   70%,
   100% {
@@ -593,22 +622,22 @@
     transform: none;
   }
   28% {
-    transform: translate3d(calc(-14 * var(--u)), calc(2 * var(--u)), 0) skewX(-2deg);
+    transform: translate3d(calc(-19.6 * var(--u)), calc(2.8 * var(--u)), 0) skewX(-2.8deg);
   }
   28.8% {
-    transform: translate3d(calc(11 * var(--u)), calc(-3 * var(--u)), 0) skewX(2deg);
+    transform: translate3d(calc(15.4 * var(--u)), calc(-4.2 * var(--u)), 0) skewX(2.8deg);
   }
   29% {
-    transform: translate3d(calc(-6 * var(--u)), 0, 0);
+    transform: translate3d(calc(-8.4 * var(--u)), 0, 0);
   }
   55.6% {
-    transform: translate3d(calc(-9 * var(--u)), calc(-2 * var(--u)), 0);
+    transform: translate3d(calc(-12.6 * var(--u)), calc(-2.8 * var(--u)), 0);
   }
   56% {
-    transform: translate3d(calc(7 * var(--u)), calc(3 * var(--u)), 0);
+    transform: translate3d(calc(9.8 * var(--u)), calc(4.2 * var(--u)), 0);
   }
   82.6% {
-    transform: translate3d(calc(4 * var(--u)), 0, 0);
+    transform: translate3d(calc(5.6 * var(--u)), 0, 0);
   }
 }
 
@@ -698,7 +727,7 @@
   left: -8%;
   right: -8%;
   top: calc(4% + var(--i) * 16%);
-  height: calc((1.2 + var(--i) * 0.9) * var(--u));
+  height: calc((1.7 + var(--i) * 1.25) * var(--u));
   pointer-events: none;
   opacity: 0;
   mix-blend-mode: screen;
@@ -721,11 +750,11 @@
   }
   63% {
     opacity: 1;
-    transform: translateX(calc((var(--i) - 2) * 3% + 4%)) scaleY(2.6);
+    transform: translateX(calc((var(--i) - 2) * 3% + 5.6%)) scaleY(2.6);
   }
   64.5% {
     opacity: 0.85;
-    transform: translateX(calc((var(--i) - 2) * 3% - 6%)) scaleY(0.5);
+    transform: translateX(calc((var(--i) - 2) * 3% - 8.4%)) scaleY(0.5);
   }
   66%,
   100% {

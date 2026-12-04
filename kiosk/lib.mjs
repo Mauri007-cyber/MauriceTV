@@ -116,3 +116,13 @@ export function masNueva(a, b) {
   }
   return false
 }
+
+// Version instalada: el instalador la apunta como INI (instalado.txt:
+// [MauriceTV] / version=1.1.30) y el setup y el zip llevan version.txt. Antes
+// el kiosco solo leia version.txt, que no escribia nadie: decia siempre
+// 1.1.3, volvia a instalar la misma release en cada arranque y Ajustes
+// ensenaba una version que no era.
+export function versionInstalada(ini, texto) {
+  const linea = /^\s*version\s*=\s*(.+)$/im.exec(String(ini || ''))?.[1]
+  return (linea ?? '').trim() || String(texto || '').trim()
+}

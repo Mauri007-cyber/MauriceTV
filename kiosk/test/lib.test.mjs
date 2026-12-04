@@ -10,6 +10,7 @@ import {
   permitirMando,
   sha256Hex,
   teclaCdp,
+  versionInstalada,
 } from '../lib.mjs'
 
 test('leerPantallas entiende la salida de PowerShell', () => {
@@ -130,4 +131,16 @@ test('masNueva compara numero a numero (1.1.10 es mas nueva que 1.1.9)', () => {
   assert.equal(masNueva('2.0.0', '1.99.99'), true)
   assert.equal(masNueva('', '1.0.0'), false)
   assert.equal(masNueva('1.0.0', ''), true)
+})
+
+test('la version instalada se lee del INI y del version.txt', () => {
+  // El instalador la escribe como INI; el setup y el zip, como texto. Antes
+  // solo se miraba version.txt y siempre decia 1.1.3.
+  assert.equal(versionInstalada('[MauriceTV]\r\nversion=1.1.30\r\n', ''), '1.1.30')
+  // Con BOM delante no se pierde la linea de la version.
+  assert.equal(versionInstalada('\uFEFF[MauriceTV]\nversion=1.1.31\n', ''), '1.1.31')
+  assert.equal(versionInstalada('', ' 1.1.29\n'), '1.1.29')
+  // El INI manda: es lo que escribe el instalador de verdad.
+  assert.equal(versionInstalada('[MauriceTV]\nversion=1.1.32\n', '1.1.3'), '1.1.32')
+  assert.equal(versionInstalada('', ''), '')
 })

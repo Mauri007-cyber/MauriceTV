@@ -21,12 +21,20 @@ test('actualizar: se cierra antes de instalar y lanza el setup en silencio', () 
 })
 
 test('el .cmd no lleva rutas dentro (perfiles con acentos) y se borra solo', () => {
-  assert.match(servidor, /start "" \/wait %1 \/VERYSILENT/)
+  // %~1 quita comillas y "%~1" las pone: en un perfil con espacios en TEMP
+  // (C:\Users\Jose Perez) el start sin comillas partia la ruta y no abria.
+  assert.match(servidor, /start "" \/wait "%~1" \/VERYSILENT/)
   assert.match(servidor, /del "%~f0"/)
 })
 
 test('portable: el kiosco mira instalado.txt y no se instala solo', () => {
   assert.match(servidor, /instalado\.txt/)
+  // La version sale del INI del instalador o de version.txt: antes solo se
+  // miraba version.txt y Ajustes podia decir 1.1.3 para siempre.
+  assert.match(servidor, /versionInstalada\(leerTexto\(join\(here, 'instalado\.txt'\)\), ''\)/)
+  assert.match(servidor, /ORIGEN_VERSION/)
+  // Y se vuelve a mirar cada 6 h: la tele se queda encendida dias.
+  assert.match(servidor, /setInterval\(\(\) => void buscarActualizacion\(\), CACHE_MS\)/)
   assert.match(servidor, /PORTABLE/)
 })
 
@@ -104,7 +112,7 @@ test('el .cmd reintenta el setup si start falla (antivirus)', () => {
   const lanzador = servidor.slice(servidor.indexOf('function escribirLanzador'))
   assert.match(lanzador, /if errorlevel 1 \(/)
   assert.match(lanzador, /ping -n 6 127\.0\.0\.1 >nul/)
-  const veces = lanzador.match(/start "" \/wait %1 \/VERYSILENT/g) ?? []
+  const veces = lanzador.match(/start "" \/wait "%~1" \/VERYSILENT/g) ?? []
   assert.ok(veces.length >= 2, 'el .cmd solo lanza el setup una vez')
 })
 

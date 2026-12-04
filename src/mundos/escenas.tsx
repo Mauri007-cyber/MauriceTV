@@ -114,10 +114,11 @@ function capas(id: string, viva: boolean, onListo: () => void): ReactNode {
         )}
         {/* Dos orbes de luz giran en sentidos opuestos y una viga barre el
             fondo: Max tiene vida propia, no solo un latido. */}
+        {/* Sin `anda`: giran también en el póster, como el telón de Netflix. */}
         {Array.from({ length: 2 }, (_, i) => (
-          <Hoja key={i} clase="orbita anda" estilo={{ '--i': i }} />
+          <Hoja key={i} clase="orbita" estilo={{ '--i': i }} />
         ))}
-        <Hoja clase="viga anda" />
+        <Hoja clase="viga" />
         {/* El pulso de la marca y el borde con aberración van también con lienzo. */}
         <Hoja clase="latido anda" />
         <Hoja clase="borde" />

@@ -349,13 +349,38 @@ test('Apple TV+ tiene vida constante, no solo al enfocar', () => {
   assert.match(css, /\.esc--appletv \.chispa \{/)
 })
 
+test('Ajustes dice de dónde sale la versión y deja bajarla a mano', () => {
+  const app = appTexto()
+  // El kiosco manda el origen (instalado.txt o version.txt): si la versión
+  // que enseña no es la instalada, se ve por qué.
+  assert.match(app, /origen\?: string/)
+  assert.match(app, /version\.origen \? ` \(\$\{version\.origen\}\)` : ''/)
+  // Y si la actualización sola no arranca, el setup se baja a mano.
+  assert.match(app, /Descargar a mano/)
+})
+
+test('el lema es el título del panel, con el reloj debajo', () => {
+  const app = appTexto()
+  // Va primero como h1 y el reloj le sigue: el lema deja de ser una nota en
+  // mono de 10 px debajo de la fecha.
+  assert.match(app, /<h1 className="lema">Mi tele, mis normas<\/h1>\n              <p className="reloj">/)
+  assert.match(css, /\.lema \{\n  margin: 0;\n  font-family: var\(--font\);/)
+  assert.match(css, /font-size: clamp\(24px, 2\.3vw, 40px\)/)
+  assert.match(css, /\.lema::after \{/)
+})
+
 test('Netflix mueve el telón siempre y el resplandor solo es la entrada', () => {
   // El telón se mece sin parar (marea-telon) y la apertura va con una curva
   // sin rebote: con el muelle se pasaba de largo y volvía, y parecía ir al
   // revés. El resplandor ya no se repite: un barrido al entrar y nada más.
   assert.match(css, /@keyframes marea-telon \{/)
   assert.match(css, /transition: transform 1200ms cubic-bezier\(0\.33, 0\.8, 0\.28, 1\)/)
-  assert.match(css, /animation: marea-telon calc\(13s \+ var\(--i\) \* 1\.1s\)/)
+  assert.match(css, /marea-telon calc\(9s \+ var\(--i\) \* 1\.4s\)/)
+  // El vaivén es visible de verdad (7 % por lado) y las dos mitades van al
+  // revés; una luz cruza el telón para que no parezca quieto.
+  assert.match(css, /translate: calc\(var\(--sentido\) \* 7%\) 2%\;/)
+  assert.match(css, /--sentido: -1;/)
+  assert.match(css, /@keyframes brillo-telon \{/)
   assert.doesNotMatch(css, /animation: barrido 9s ease-in-out infinite/)
   assert.match(css, /\.mundo\.is-foco \.esc--netflix \.barrido \{\n  animation: barrido 1500ms/)
   // La apertura va hacia fuera: el telón de la izquierda se va a la izquierda
@@ -372,7 +397,7 @@ test('Twitch tiene líneas de glitch y el logo se parte solo', () => {
   // Líneas repentinas de tamaños distintos en el fondo.
   assert.match(escenas, /clase="linea anda"/)
   assert.match(css, /@keyframes linea \{/)
-  assert.match(css, /\.esc--twitch \.linea \{[\s\S]{0,300}height: calc\(\(1\.2 \+ var\(--i\) \* 0\.9\) \* var\(--u\)\)/)
+  assert.match(css, /\.esc--twitch \.linea \{[\s\S]{0,300}height: calc\(\(1\.7 \+ var\(--i\) \* 1\.25\) \* var\(--u\)\)/)
   // Y el propio SVG del logo se rompe: dos copias de la máscara y la marca.
   assert.match(mundo, /mundo__eco mundo__eco--a/)
   assert.match(mundo, /mundo__eco mundo__eco--b/)
@@ -384,8 +409,11 @@ test('Twitch tiene líneas de glitch y el logo se parte solo', () => {
 
 test('Max tiene órbitas y una viga, no solo el latido', () => {
   const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
-  assert.match(escenas, /clase="orbita anda"/)
-  assert.match(escenas, /clase="viga anda"/)
+  assert.match(escenas, /clase="orbita"/)
+  assert.match(escenas, /clase="viga"/)
+  // Van sin `anda`: giran también en el póster, como el telón de Netflix.
+  assert.doesNotMatch(escenas, /clase="orbita anda"/)
+  assert.doesNotMatch(escenas, /clase="viga anda"/)
   assert.match(css, /@keyframes orbita \{/)
   assert.match(css, /@keyframes viga \{/)
 })

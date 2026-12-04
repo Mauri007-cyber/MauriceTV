@@ -33,6 +33,7 @@ import {
   permitirMando,
   sha256Hex,
   teclaCdp,
+  versionInstalada,
 } from './lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -323,15 +324,35 @@ function pickBrowser() {
 
 // --- autoactualizacion ------------------------------------------------------
 
-// Version instalada: la escribe el instalador (version.txt) y la lee el kiosco.
-function leerVersion() {
+// Version instalada. El instalador la apunta en instalado.txt como INI:
+//   [MauriceTV]
+//   version=1.1.30
+// ...y el setup y el zip llevan tambien version.txt (texto plano). Antes el
+// kiosco solo leia version.txt, que no escribia nadie: decia siempre 1.1.3,
+// Ajustes ensenaba una version que no era y volvia a instalar la misma
+// release en cada arranque. Se leen los dos y se quitan los nulos (un INI en
+// UTF-16 se leeria como "v\0e\0r\0...") y el BOM.
+function leerTexto(ruta) {
   try {
-    return readFileSync(join(here, 'version.txt'), 'utf8').trim() || '1.1.3'
+    return readFileSync(ruta, 'utf8').replace(/\0/g, '').replace(/^\uFEFF/, '')
   } catch {
-    return '1.1.3'
+    return ''
   }
 }
+
+// De donde salio la version: Ajustes lo ensena y sirve para saber si la tele
+// esta leyendo el INI del instalador o el version.txt del setup.
+let ORIGEN_VERSION = ''
+function leerVersion() {
+  const ini = versionInstalada(leerTexto(join(here, 'instalado.txt')), '')
+  const texto = versionInstalada('', leerTexto(join(here, 'version.txt')))
+  ORIGEN_VERSION = ini ? 'instalado.txt' : texto ? 'version.txt' : 'sin archivo'
+  return ini || texto || '1.1.3'
+}
 const VERSION = leerVersion()
+// Queda en el log: si la tele no se actualiza, ahi se ve que version cree
+// que tiene y si esta instalada o es portable.
+console.log(`MauriceTV ${VERSION}${existsSync(join(here, 'instalado.txt')) ? '' : ' (portable)'}`)
 // Navegador que abrimos (para cerrarlo al actualizar).
 let navegador = null
 // El instalador escribe instalado.txt; el zip portable no lo lleva y entonces
@@ -415,16 +436,17 @@ function lanzarInstalador(lanzador, destino) {
 // acentos en el perfil (C:\Users\Jose), un .cmd en UTF-8 se lee mal y el
 // instalador no arranca. Se borra solo al terminar. Si el antivirus bloquea el
 // setup al ejecutarlo, el primer start falla y se reintenta una vez.
+// El setup va entre comillas: si el perfil tiene espacios en TEMP, sin comillas
 function escribirLanzador(lanzador) {
   writeFileSync(
     lanzador,
     [
       '@echo off',
       'ping -n 4 127.0.0.1 >nul',
-      'start "" /wait %1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+      'start "" /wait "%~1" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
       'if errorlevel 1 (',
       '  ping -n 6 127.0.0.1 >nul',
-      '  start "" /wait %1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+      '  start "" /wait "%~1" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
       ')',
       'del "%~f0"',
     ].join('\r\n') + '\r\n',
@@ -610,6 +632,7 @@ const server = createServer(async (req, res) => {
     res.end(
       JSON.stringify({
         actual: VERSION,
+        origen: ORIGEN_VERSION,
         ultima: ultima?.version ?? null,
         url: ultima?.url ?? null,
         nueva: Boolean(ultima && masNueva(ultima.version, VERSION)),
@@ -1239,6 +1262,9 @@ server.on('error', (error) => {
 
 server.listen(PORT, '127.0.0.1', async () => {
   setTimeout(() => void buscarActualizacion(), 15000)
+  // La tele se queda encendida dias: se vuelve a mirar cada 6 h (lo mismo que
+  // dura el cache de la API), no solo al arrancar.
+  setInterval(() => void buscarActualizacion(), CACHE_MS)
   const panelUrl = `http://127.0.0.1:${PORT}/?kiosk=1`
   console.log(`panel en ${panelUrl}`)
   // Windows sabe donde esta cada monitor: asi el kiosco abre ya en la tele.

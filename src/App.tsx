@@ -123,6 +123,9 @@ export default function App() {
     url: string | null
     nueva: boolean
     portable: boolean
+    // De donde saca la version el kiosco (instalado.txt o version.txt): si
+    // dice una que no es, aqui se ve por que.
+    origen?: string
     // Lo pone el kiosco si la ultima actualizacion no pudo ni lanzarse.
     falloActualizar?: { mensaje: string; version: string; cuando: number } | null
   } | null>(null)
@@ -826,9 +829,11 @@ export default function App() {
         <header className="top">
           <div className="brandline">
             <div>
+              {/* El lema es el título del panel: va primero y el reloj le
+                  sigue, no al revés. */}
+              <h1 className="lema">Mi tele, mis normas</h1>
               <p className="reloj">{now}</p>
               <p className="fecha">{diaHoy()}</p>
-              <p className="lema">Mi tele, mis normas</p>
             </div>
           </div>
           <div className="top-actions">
@@ -1003,7 +1008,7 @@ export default function App() {
             <div className="row">
               <span className="muted small">
                 {version
-                  ? `Versión ${version.actual}${
+                  ? `Versión ${version.actual}${version.origen ? ` (${version.origen})` : ''}${
                       version.nueva
                         ? ` · hay ${version.ultima}`
                         : version.ultima
@@ -1021,6 +1026,13 @@ export default function App() {
                 <button type="button" className="ghost" onClick={() => void actualizar()} disabled={actualizando}>
                   {actualizando ? 'Instalando…' : 'Actualizar'}
                 </button>
+              )}
+              {/* Si la actualización sola no arranca (firma, antivirus, perfil),
+                  el setup se puede bajar y lanzar a mano. */}
+              {version?.nueva && !version.portable && version.url && (
+                <a className="ghost" href={version.url} target="_blank" rel="noreferrer">
+                  Descargar a mano
+                </a>
               )}
               {version && (
                 <button type="button" className="ghost" onClick={() => void mirarVersion()}>

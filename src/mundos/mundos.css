@@ -251,11 +251,11 @@ body {
   }
   54% {
     opacity: 0.9;
-    transform: translate3d(calc(8 * var(--u)), calc(-3 * var(--u)), 0) skewX(-8deg);
+    transform: translate3d(calc(11.2 * var(--u)), calc(-4.2 * var(--u)), 0) skewX(-11.2deg);
   }
   57% {
     opacity: 0.55;
-    transform: translate3d(calc(-6 * var(--u)), calc(4 * var(--u)), 0) skewX(6deg);
+    transform: translate3d(calc(-8.4 * var(--u)), calc(5.6 * var(--u)), 0) skewX(8.4deg);
   }
   59%,
   100% {
@@ -272,11 +272,11 @@ body {
   }
   60% {
     opacity: 0.85;
-    transform: translate3d(calc(-9 * var(--u)), calc(2 * var(--u)), 0) skewX(7deg);
+    transform: translate3d(calc(-12.6 * var(--u)), calc(2.8 * var(--u)), 0) skewX(9.8deg);
   }
   63% {
     opacity: 0.5;
-    transform: translate3d(calc(5 * var(--u)), calc(-5 * var(--u)), 0) skewX(-5deg);
+    transform: translate3d(calc(7 * var(--u)), calc(-7 * var(--u)), 0) skewX(-7deg);
   }
   65%,
   100% {
@@ -298,11 +298,11 @@ body {
     clip-path: inset(0 0 0 0);
   }
   54% {
-    transform: translate3d(calc(-3 * var(--u)), 0, 0);
+    transform: translate3d(calc(-4.2 * var(--u)), 0, 0);
     clip-path: inset(0 0 18% 0);
   }
   56% {
-    transform: translate3d(calc(3 * var(--u)), 0, 0);
+    transform: translate3d(calc(4.2 * var(--u)), 0, 0);
     clip-path: inset(24% 0 0 0);
   }
   58%,
