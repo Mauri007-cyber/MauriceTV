@@ -364,6 +364,20 @@ select:focus {
   gap: 12px;
 }
 
+/* El interruptor de Ajustes: una casilla con su texto, en una fila. */
+.panel .switch {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel .switch input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--cyan);
+}
+
 .panel label {
   display: flex;
   flex-direction: column;

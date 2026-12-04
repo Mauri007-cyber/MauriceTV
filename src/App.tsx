@@ -28,6 +28,9 @@ type Overlay = { kind: 'app'; app: AppDef } | null
 
 const EMBED_KEY = 'salon.embed'
 const PINS_KEY = 'salon.pins'
+// Interruptor de Ajustes: el estiramiento de las páginas se apaga y se enciende
+// desde la tele y se queda guardado en el navegador de la tele.
+const ESTIRA_KEY = 'panel.estira'
 // Los pasos del autodiagnóstico de la actualización, como los enseña Ajustes:
 // el kiosco manda `paso` cuando algo falla.
 const PASOS: Record<string, string> = {
@@ -60,6 +63,11 @@ function readIds(key: string): string[] {
 
 function writeIds(key: string, ids: string[]): void {
   localStorage.setItem(key, JSON.stringify(ids))
+}
+
+// Encendido de serie: el estiramiento que ya había; solo lo apaga «no».
+function readEstira(): boolean {
+  return localStorage.getItem(ESTIRA_KEY) !== 'no'
 }
 
 // dx/dy del mando: un NaN o un Infinity dejaba el puntero roto hasta
@@ -108,6 +116,8 @@ export default function App() {
   const [qr, setQr] = useState<string | null>(null)
   const [embeds, setEmbeds] = useState<Record<string, string>>(readEmbeds)
   const [pins, setPins] = useState<string[]>(() => readIds(PINS_KEY))
+  // El interruptor del estiramiento, como lo recuerda la tele.
+  const [estira, setEstira] = useState(readEstira)
   // Si la tele no llega, se sueltan los lienzos (lo caro) y quedan las escenas
   // CSS: el vigilante de fps lo decide sin pasar por el render.
   const [ligero, setLigero] = useState(false)
@@ -284,8 +294,8 @@ export default function App() {
   // Dynamic Island, y lo devuelve solo al soltar.
   useEffect(() => {
     const stage = stageRef.current
-    return stage ? atarElastico(stage) : undefined
-  }, [])
+    return stage ? atarElastico(stage, { activo: estira }) : undefined
+  }, [estira])
 
   // Solo dentro de salon-kiosk (?kiosk=1). Ahi si se puede tener Netflix de
   // verdad: el agente abre la web en otra pestaña y le pasa raton y teclas.
@@ -975,6 +985,26 @@ export default function App() {
               <span className="muted small">La tele va a</span>
               <code>{medida.fps > 0 ? `${medida.fps} fps` : 'sin medida'}</code>
               <code>{medida.montados ? 'lienzos montados' : 'lienzos sueltos'}</code>
+            </div>
+            <div className="row">
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={estira}
+                  onChange={(event) => {
+                    const on = event.target.checked
+                    setEstira(on)
+                    localStorage.setItem(ESTIRA_KEY, on ? 'si' : 'no')
+                  }}
+                  aria-label="Estiramiento de las páginas"
+                />
+                <span>Estiramiento de las páginas</span>
+              </label>
+              <span className="muted small">
+                {estira
+                  ? 'el borde se estira al empujar; se queda guardado'
+                  : 'apagado: el borde va con el scroll de siempre'}
+              </span>
             </div>
             <p className="muted small">
               Así se ve en la tele cuándo baja: suelta los lienzos si va bajo 38 fps y

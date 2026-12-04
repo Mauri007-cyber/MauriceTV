@@ -618,7 +618,7 @@ test('el estiramiento se resiste y tiene tope', () => {
 test('los esqueletos de carga y el estiramiento van en todo', () => {
   const app = appTexto()
   assert.match(app, /from '\.\/mundos\/esqueleto'/)
-  assert.match(app, /atarElastico\(stage\)/)
+  assert.match(app, /atarElastico\(stage, \{ activo: estira \}\)/)
   assert.match(app, /<Esqueleto clase="pair__esqueleto"/)
   const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
   assert.match(escenas, /<Esqueleto clase="esc__esqueleto" \/>/)
@@ -629,4 +629,49 @@ test('los esqueletos de carga y el estiramiento van en todo', () => {
   assert.match(css, /\.esqueleto::after/)
   assert.match(css, /prefers-reduced-motion/)
   assert.match(css, /overscroll-behavior: none/)
+})
+
+test('el interruptor de Ajustes apaga el estiramiento y se guarda', () => {
+  const app = appTexto()
+  assert.match(app, /const ESTIRA_KEY = 'panel\.estira'/)
+  assert.match(app, /function readEstira\(\): boolean/)
+  // Encendido de serie: el estiramiento que ya había.
+  assert.match(app, /localStorage\.getItem\(ESTIRA_KEY\) !== 'no'/)
+  assert.match(app, /localStorage\.setItem\(ESTIRA_KEY, on \? 'si' : 'no'\)/)
+  assert.match(app, /atarElastico\(stage, \{ activo: estira \}\)/)
+  assert.match(app, /aria-label="Estiramiento de las páginas"/)
+})
+
+test('apagado, atarElastico no engancha la rueda', async () => {
+  const { atarElastico } = await import('../src/mundos/elastico.mjs')
+  const { caja, shell, oyentes } = paredEscalonada()
+  const soltar = atarElastico(caja, { activo: false })
+  assert.equal(oyentes.wheel, undefined, 'apagado no escucha la rueda')
+  assert.equal(shell.style.transform, undefined, 'apagado no se estira')
+  soltar()
+})
+
+test('cada empujón se reparte en 3,57 fotogramas: 257 % más pasos', async () => {
+  const { FLUIDEZ, repartir, acortar, TOPE_COLA } = await import('../src/mundos/elastico.mjs')
+  assert.equal(FLUIDEZ, 3.57)
+  // 100 empujones dan exactamente 357 pasos, sin deriva de coma flotante.
+  let resto = 0
+  let pasos = 0
+  let suma = 0
+  for (let i = 0; i < 100; i += 1) {
+    const reparto = repartir(120, 0, resto)
+    resto = reparto.resto
+    pasos += reparto.trozos.length
+    suma += reparto.trozos.reduce((total, trozo) => total + trozo.x, 0)
+  }
+  assert.equal(pasos, 357, `100 empujones dan 357 pasos: ${pasos}`)
+  assert.ok(Math.abs(suma - 12000) < 0.001, `no se pierde ni un píxel: ${suma}`)
+  // Un solo empujón: 3 trozos iguales y 57 centésimas al siguiente.
+  const uno = repartir(120, 0, 0)
+  assert.equal(uno.trozos.length, 3)
+  assert.equal(uno.resto, 57)
+  // Si la rueda corre más que la pantalla, la cola se funde: no se queda atrás.
+  let cola = []
+  for (let i = 0; i < 1000; i += 1) cola = acortar(cola.concat(repartir(10, 0).trozos))
+  assert.ok(cola.length <= TOPE_COLA, `la cola no crece sin freno: ${cola.length}`)
 })
