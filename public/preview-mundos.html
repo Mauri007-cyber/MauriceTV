@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#04050c" />
+    <title>MauriceTV · Mundos (vista previa)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/preview-mundos-logos.css" />
+    <link rel="stylesheet" href="/preview-mundos.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="top">
+        <div class="marca">
+          <p class="reloj" id="reloj">--:--</p>
+          <p class="fecha" id="fecha"></p>
+        </div>
+        <div class="top-actions">
+          <span class="nucleo" data-estado="sin-mando" aria-hidden="true"></span>
+          <span class="estado">Sin mando</span>
+          <span class="wordmark">MauriceTV</span>
+          <span class="pill"><span class="dot"></span>Vista previa · Mundos</span>
+          <span class="gear" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M12 2.6v2.2M12 19.2v2.2M4.3 4.3l1.6 1.6M18.1 18.1l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.3 19.7l1.6-1.6M18.1 5.9l1.6-1.6" />
+            </svg>
+          </span>
+        </div>
+      </header>
+
+      <div class="rejilla" id="rejilla"></div>
+
+      <p class="ayuda">
+        ← ↑ → ↓ mueve · OK abre · Atrás vuelve — también con el ratón
+      </p>
+    </main>
+
+    <div class="portal" id="portal" hidden></div>
+
+    <script src="/preview-mundos.js" defer></script>
+  </body>
+</html>

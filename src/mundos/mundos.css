@@ -1,0 +1,447 @@
+/*
+ * «Mundos»: la rejilla del inicio (fase 1 del rediseño).
+ *
+ * Cada tarjeta es un sitio: fondo propio, luz de marca, el logo real como
+ * máscara blanca y una escena que solo se mueve cuando la tarjeta tiene el
+ * foco. El resto del tiempo es un póster (cada tarjeta congelada en su --pose).
+ *
+ * La unidad: 1 u = 1 px a 1080p, así el diseño escala con la tele y no con la
+ * ventana. El foco se pinta con la retícula y la luz; nunca con el aro del
+ * navegador.
+ */
+
+/* --abre lo mueve un muelle simulado: con @property la transición anima. */
+@property --abre {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+/* Inclinación con el puntero (fase 3); quieta mientras no haya mando. */
+@property --tx {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --ty {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+/* La pared toma el color del mundo enfocado: solo cambia de color, 700 ms. */
+@property --ambiente {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #04050c;
+}
+
+body {
+  --ambiente: #04050c;
+  transition: --ambiente 700ms ease;
+  background:
+    radial-gradient(
+      70% 55% at 50% 118%,
+      color-mix(in srgb, var(--ambiente) 38%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+}
+
+/* --- la rejilla ------------------------------------------------------------ */
+
+.rejilla {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  /* La tarjeta manda su forma (1,12:1) y la rejilla se centra en lo que queda. */
+  align-content: center;
+  gap: calc(24 * var(--u));
+}
+
+.mundo-celda {
+  position: relative;
+  min-height: 0;
+  aspect-ratio: 1.12;
+}
+
+.mundo-celda:has(.is-foco) {
+  z-index: 5;
+}
+
+.mundo {
+  --escala: 1;
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  perspective: calc(900 * var(--u));
+  transition: --abre 900ms var(--muelle-suave);
+}
+
+.mundo.is-foco {
+  --abre: 1;
+  --escala: 1.08;
+}
+
+/* El foco se dibuja con la retícula y el reborde, no con el aro del navegador. */
+.mundo:focus,
+.mundo:focus-visible {
+  outline: none;
+}
+
+/* El marco es el cristal: recorta y sostiene la inclinación. */
+.mundo__marco {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: calc(28 * var(--u));
+  transform: rotateX(calc(var(--ty) * -7deg)) rotateY(calc(var(--tx) * 7deg));
+  scale: var(--escala);
+  transition: scale 550ms var(--muelle-seco);
+  box-shadow:
+    0 calc(30 * var(--u)) calc(60 * var(--u)) calc(-24 * var(--u)) rgba(0, 0, 0, 0.75),
+    0 0 calc(110 * var(--u)) calc(-30 * var(--u))
+      color-mix(in srgb, var(--marca) calc(var(--abre) * 60%), transparent);
+}
+
+.mundo__capa {
+  position: absolute;
+}
+
+/* Fondo y arte crecen 24 u por lado: el parallax nunca enseña el borde. */
+.mundo__fondo {
+  inset: calc(-24 * var(--u));
+  transform: translate(
+    calc(var(--tx) * 4 * var(--u)),
+    calc(var(--ty) * 4 * var(--u))
+  );
+}
+
+/* Viñeta y la esgrima de abajo: el nombre se lee siempre. */
+.mundo__aire {
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0) 46%),
+    radial-gradient(120% 100% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55));
+}
+
+.mundo__logo {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: calc(52 * var(--u));
+  pointer-events: none;
+  transform: translate(
+    calc(var(--tx) * 16 * var(--u)),
+    calc(var(--ty) * 16 * var(--u))
+  );
+}
+
+/* Resplandor de marca: gradiente radial, sin filter: blur. */
+.mundo__bloom {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--marca) 55%, transparent),
+    transparent
+  );
+  opacity: calc(0.35 + min(var(--abre), 1) * 0.65);
+  scale: calc(0.9 + min(var(--abre), 1) * 0.25);
+}
+
+/* El logo real como máscara blanca: la forma la pone el SVG recortado.
+   La caja no lleva la forma del logo: la máscara va con `contain`, así un
+   logo alargado (Prime Video, 3,26:1) y uno vertical (Netflix, 0,55:1) se
+   dibujan enteros y sin deformarse en la misma caja. */
+.mundo__marca {
+  position: relative;
+  width: 74%;
+  height: 78%;
+  background: #fff;
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+  filter: drop-shadow(0 calc(10 * var(--u)) calc(18 * var(--u)) rgba(0, 0, 0, 0.55));
+}
+
+/* El barrido del logo, solo al entrar el foco. */
+.mundo__marca::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgba(255, 255, 255, 0.95) 50%,
+      transparent 65%
+    )
+    130% 0 / 250% 100% no-repeat;
+  opacity: 0;
+}
+
+.mundo.is-foco .mundo__marca::after {
+  animation: brillo 700ms 140ms var(--muelle-seco) both;
+}
+
+@keyframes brillo {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: -30% 0;
+  }
+}
+
+.mundo__texto {
+  position: absolute;
+  left: calc(26 * var(--u));
+  right: calc(26 * var(--u));
+  bottom: calc(24 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  pointer-events: none;
+}
+
+.mundo__nombre {
+  font-size: calc(34 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+/* Lo que no tiene el foco se apaga. */
+.mundo__vela {
+  position: absolute;
+  inset: 0;
+  background: #02030a;
+  opacity: 0.24;
+  transition: opacity 260ms ease;
+  pointer-events: none;
+}
+
+.mundo.is-foco .mundo__vela {
+  opacity: 0;
+}
+
+.rejilla:has(.is-foco) .mundo:not(.is-foco) .mundo__vela {
+  opacity: 0.34;
+}
+
+/* Cristal = reborde con luz + reflejo que sigue al puntero (no es un blur). */
+.mundo__cristal {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(190, 235, 255, 0.18);
+  background: radial-gradient(
+    circle at calc(50% + var(--tx) * 45%) calc(50% + var(--ty) * 45%),
+    rgba(255, 255, 255, 0.22),
+    transparent 52%
+  );
+  mix-blend-mode: soft-light;
+  opacity: calc(min(var(--abre), 1) * 0.9);
+}
+
+/* Retícula blanca (el color de marca solo es luz). */
+.mundo__reticula {
+  --g: calc(30 * var(--u));
+  --t: calc(3 * var(--u));
+  position: absolute;
+  inset: calc(14 * var(--u));
+  pointer-events: none;
+  opacity: 0;
+  background:
+    linear-gradient(#fff, #fff) left top / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) left top / var(--t) var(--g) no-repeat,
+    linear-gradient(#fff, #fff) right top / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) right top / var(--t) var(--g) no-repeat,
+    linear-gradient(#fff, #fff) left bottom / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) left bottom / var(--t) var(--g) no-repeat,
+    linear-gradient(#fff, #fff) right bottom / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) right bottom / var(--t) var(--g) no-repeat;
+}
+
+.mundo.is-foco .mundo__reticula {
+  opacity: 1;
+  animation: reticula 180ms ease-out both;
+}
+
+@keyframes reticula {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* --- los logos, cada uno en su fichero ------------------------------------ */
+
+/* Recortados a la caja real de la marca (ver public/logos/mundos): sin ese
+   recorte, Prime Video (3,26:1 dentro de un viewBox 24x24) y Disney+
+   (1,84:1 en 1041x565) se quedan en un tercio del cuadro y no se leen. */
+[data-app='netflix'] {
+  --logo: url('/logos/mundos/netflix.svg');
+}
+
+[data-app='prime'] {
+  --logo: url('/logos/mundos/primevideo.svg');
+}
+
+[data-app='disney'] {
+  --logo: url('/logos/mundos/disneyplus.svg');
+}
+
+[data-app='max'] {
+  --logo: url('/logos/mundos/max.svg');
+}
+
+[data-app='appletv'] {
+  --logo: url('/logos/mundos/appletv.svg');
+}
+
+[data-app='youtube'] {
+  --logo: url('/logos/mundos/youtube.svg');
+}
+
+[data-app='twitch'] {
+  --logo: url('/logos/mundos/twitch.svg');
+}
+
+[data-app='spotify'] {
+  --logo: url('/logos/mundos/spotify.svg');
+}
+
+/* --- la estrella de fijar ------------------------------------------------- */
+
+.mundo.is-pin .mundo__marco {
+  box-shadow:
+    0 calc(30 * var(--u)) calc(60 * var(--u)) calc(-24 * var(--u)) rgba(0, 0, 0, 0.75),
+    inset 0 0 0 calc(2 * var(--u)) color-mix(in srgb, var(--marca) 45%, transparent);
+}
+
+/* La tarjeta y su estrella son hermanas: una tarjeta es un botón y dentro no
+   puede ir otro. La estrella va encima, en la esquina. */
+.pin-btn {
+  position: absolute;
+  top: calc(18 * var(--u));
+  right: calc(18 * var(--u));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: calc(46 * var(--u));
+  height: calc(46 * var(--u));
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(8, 12, 22, 0.72);
+  color: var(--faint);
+  font-size: calc(20 * var(--u));
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 200ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+/* La estrella aparece con el foco de la tarjeta o con el suyo. */
+.mundo-celda:has(.mundo.is-foco) .pin-btn,
+.pin-btn:focus-visible {
+  opacity: 1;
+}
+
+.pin-btn:hover,
+.pin-btn:focus-visible {
+  color: var(--ink);
+  border-color: rgba(94, 231, 255, 0.5);
+  background: rgba(8, 12, 22, 0.92);
+  outline: none;
+}
+
+.pin-btn.is-on {
+  opacity: 1;
+  color: var(--marca, var(--cyan));
+  border-color: color-mix(in srgb, var(--marca, var(--cyan)) 55%, transparent);
+}
+
+.pin-btn.is-focus {
+  opacity: 1;
+  color: var(--ink);
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(94, 231, 255, 0.35);
+}
+
+/* --- pantallas y movimiento ---------------------------------------------- */
+
+/* La tele es 16:9; en una ventana estrecha se baja a dos columnas. */
+@media (max-width: 1000px) {
+  .rejilla {
+    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: 1fr;
+  }
+
+  .mundo__marco {
+    border-radius: 16px;
+  }
+
+  .mundo__nombre {
+    font-size: 16px;
+  }
+
+  .mundo__texto {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+  }
+
+  .mundo__reticula {
+    --g: 18px;
+    --t: 2px;
+    inset: 8px;
+  }
+
+  .pin-btn {
+    top: 8px;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+}
+
+/* Con «reducir movimiento» no hay barrido, retícula animada ni inclinación. */
+@media (prefers-reduced-motion: reduce) {
+  .mundo {
+    transition-duration: 1ms;
+  }
+
+  .mundo__marca::after,
+  .mundo__reticula {
+    animation: none;
+  }
+
+  .mundo__marco {
+    transform: none;
+  }
+}

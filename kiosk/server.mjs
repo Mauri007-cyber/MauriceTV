@@ -32,6 +32,7 @@ import {
   masNueva,
   permitirMando,
   sha256Hex,
+  teclaCdp,
 } from './lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -987,17 +988,6 @@ async function closeApp() {
   broadcast({ t: 'focus', f: null })
 }
 
-const KEYCODES = {
-  Enter: 13,
-  Backspace: 8,
-  Escape: 27,
-  ArrowLeft: 37,
-  ArrowUp: 38,
-  ArrowRight: 39,
-  ArrowDown: 40,
-  Tab: 9,
-}
-
 // --- foco del texto ---------------------------------------------------------
 
 // Se cuela en la pagina abierta y avisa que campo tiene el foco, para que el
@@ -1141,15 +1131,19 @@ async function volume(direction) {
 
 async function pressKey(key) {
   if (!appTarget || !session) return
-  const code = KEYCODES[key] ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0)
-  if (!code) return
+  // La tecla la prepara lib.mjs (con prueba): el Espacio es Space, un digito
+  // es Digit7 y Enter lleva el retorno de carro.
+  const tecla = teclaCdp(key)
+  if (!tecla) return
   const base = {
     key,
-    code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
-    windowsVirtualKeyCode: code,
-    nativeVirtualKeyCode: code,
+    code: tecla.code,
+    windowsVirtualKeyCode: tecla.windowsVirtualKeyCode,
+    nativeVirtualKeyCode: tecla.nativeVirtualKeyCode,
   }
-  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...base, text: key.length === 1 ? key : undefined })
+  // keyDown con texto genera tambien la pulsacion (keypress): asi el Enter
+  // activa el boton o manda el formulario de la app, no solo baja una fila.
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...base, text: tecla.text })
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
 }
 

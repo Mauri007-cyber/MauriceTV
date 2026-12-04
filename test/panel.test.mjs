@@ -7,16 +7,30 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
-const css = readFileSync(join(src, 'styles.css'), 'utf8')
-// Sin comentarios: un .wrap escrito en un comentario no es un selector.
-const cssSinComentarios = css.replace(/\/\*[\s\S]*?\*\//g, '')
-const codigo = readdirSync(src)
-  .filter((fichero) => fichero.endsWith('.tsx') || fichero.endsWith('.ts'))
+// Todo el CSS que se pinta: el del panel y el del diseño «Mundos».
+const css = ['styles.css', 'mundos/mundos.css', 'mundos/escenas.css']
   .map((fichero) => readFileSync(join(src, fichero), 'utf8'))
   .join('\n')
+// Sin comentarios: un .wrap escrito en un comentario no es un selector.
+const cssSinComentarios = css.replace(/\/\*[\s\S]*?\*\//g, '')
+// El codigo, con las carpetas dentro (src/mundos/): si no, sus clases salen huerfanas.
+function hojas(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entrada) =>
+    entrada.isDirectory() ? hojas(join(dir, entrada.name)) : [join(dir, entrada.name)],
+  )
+}
+const codigo = hojas(src)
+  .filter((fichero) => fichero.endsWith('.tsx') || fichero.endsWith('.ts'))
+  .map((fichero) => readFileSync(fichero, 'utf8'))
+  .join('\n')
 
-// Clases que no aparecen en el codigo a proposito (las pone una libreria, etc).
-const PERMITIDAS = new Set([])
+// Clases que no aparecen en el codigo a proposito: `esc esc--${id}` se arma con
+// una plantilla, asi que el nombre de cada escena solo vive en el CSS.
+const PERMITIDAS = new Set(
+  ['netflix', 'prime', 'disney', 'max', 'appletv', 'youtube', 'twitch', 'spotify'].map(
+    (id) => `esc--${id}`,
+  ),
+)
 
 test('cada clase del CSS se usa de verdad en el codigo', () => {
   const clases = new Set([...cssSinComentarios.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]))
@@ -67,16 +81,18 @@ test('el inicio lleva el diseno fijo y el puntero sigue igual', () => {
   assert.match(app, /shell--diseno/)
   assert.match(app, /className="reloj"/)
   assert.match(app, /className="wordmark">MauriceTV/)
-  assert.match(app, /className="hud hud--tl"/)
-  assert.match(css, /\.hud--br\s*\{/)
-  // La cabecera no se aprieta y en 720p las dos filas caben sin scroll.
+  // El inicio es la rejilla de mundos: fuera las tarjetas y las «Últimas».
+  assert.match(app, /className="rejilla" ref=\{gridRef\}/)
+  assert.doesNotMatch(css, /(^|[^\w-])\.card([^\w-]|$)/)
+  assert.doesNotMatch(css, /\.recents?\b/)
+  assert.doesNotMatch(css, /\.aura\b/)
+  // La cabecera no se aprieta: la pildora no se corta y la rueda queda a la vista.
   assert.match(css, /\.shell--diseno \.top-actions\s*\{[^}]*flex-shrink: 0/)
-  assert.match(css, /min-height: min\(228px, 26vh\)/)
   // El reproductor va con el mismo diseno, sin tocar el puntero.
   assert.match(css, /\.shell--diseno \.overlay \{/)
   assert.match(css, /\.shell--diseno \.player-box \{/)
   assert.doesNotMatch(css, /\.shell--diseno \.cursor/)
-  assert.match(css, /@media \(max-height: 820px\)/)
+  assert.match(css, /max-height: 820px/)
   // El puntero sigue igual: el diseno solo pinta, no mueve el foco.
   assert.match(app, /node\.style\.transform = `translate3d\(\$\{point\.current\.x\}px/)
 })
@@ -93,6 +109,95 @@ test('el volumen deja un aviso en la tele', () => {
   assert.match(app, /setVolumen/)
   assert.match(app, /className="volumen"/)
   assert.match(css, /\.volumen\s*\{/)
+})
+
+test('el mando sigue dentro de la app aunque el panel se recargue', () => {
+  const kiosk = readFileSync(join(src, 'kiosk.ts'), 'utf8')
+  // El kiosco ya manda {t:'ready', app} al enlazar: al recargar el panel se
+  // volvia a las tarjetas y las teclas dejaban de llegar a la app.
+  assert.match(kiosk, /message\.t === 'ready'/)
+  assert.match(kiosk, /if \(message\.app\) options\.onOpen\(\)/)
+  // Con la app abierta, las teclas del mando son para la app, no para el panel.
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /if \(kioskOpen\) \{\n\s*kioskRef\.current\?\.key\(command\.v\)/)
+})
+
+test('el mando lleva el texto y el borrado a la app abierta', () => {
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /if \(kioskOpen\) kioskRef\.current\?\.text\(command\.v\)/)
+  assert.match(app, /if \(kioskOpen\) kioskRef\.current\?\.erase\(\)/)
+})
+
+// --- el diseño «Mundos» (fase 1) -------------------------------------------
+
+const MUNDOS = ['netflix', 'prime', 'disney', 'max', 'appletv', 'youtube', 'twitch', 'spotify']
+
+// El aspecto real de cada marca, medido sobre sus trazados. Prime Video y
+// Disney+ son los dos que se perdían: con el viewBox sin recortar se quedaban
+// en un tercio del cuadro (una marca de 24x24 con la forma en 7,4 de alto).
+const ASPECTO = {
+  netflix: 0.5502,
+  primevideo: 3.2567,
+  disneyplus: 1.8434,
+  max: 1,
+  appletv: 2.0422,
+  youtube: 1.4193,
+  twitch: 0.8572,
+  spotify: 1,
+}
+
+test('los logos van recortados: Prime Video y Disney+ no pierden su forma', () => {
+  for (const [id, aspecto] of Object.entries(ASPECTO)) {
+    const svg = readFileSync(join(src, '../public/logos/mundos', `${id}.svg`), 'utf8')
+    const caja = /viewBox="([^"]+)"/.exec(svg)?.[1].trim().split(/\s+/)
+    assert.ok(caja && caja.length === 4, `${id}: sin viewBox de cuatro números`)
+    const real = Number(caja[2]) / Number(caja[3])
+    assert.ok(
+      Math.abs(real - aspecto) < 0.01,
+      `${id}: el viewBox mide ${real.toFixed(4)}, se esperaba ${aspecto}`,
+    )
+  }
+})
+
+test('el logo es una mascara en `contain`: se ve entero y no se deforma', () => {
+  assert.match(css, /mask: var\(--logo\) center \/ contain no-repeat/)
+  for (const id of MUNDOS) {
+    assert.match(
+      css,
+      new RegExp(`\\[data-app='${id}'\\]\\s*\\{\\s*--logo: url\\('/logos/mundos/[a-z]+\\.svg'\\)`),
+      `${id}: sin logo propio`,
+    )
+  }
+})
+
+test('cada mundo tiene su paleta de cuatro paradas', () => {
+  const paletas = readFileSync(join(src, 'mundos/paletas.ts'), 'utf8')
+  for (const id of MUNDOS) {
+    const linea = new RegExp(
+      `^  ${id}: \\{ m1: '#[0-9A-F]{6}', m2: '#[0-9A-F]{6}', m3: '#[0-9A-F]{6}', m4: '#[0-9A-F]{6}' \\},$`,
+      'm',
+    )
+    assert.match(paletas, linea, `${id}: sin paleta completa`)
+  }
+})
+
+test('sin foco el mundo es un poster: la escena queda en pausa', () => {
+  assert.match(css, /\.mundo:not\(\.is-foco\) \.anda\s*\{\s*animation-play-state: paused/)
+  // Cada tarjeta congela su escena en un instante distinto.
+  assert.match(css, /animation-delay: calc\(var\(--pose\)/)
+})
+
+test('la estrella va fuera del boton y el nombre es la etiqueta del mundo', () => {
+  const mundo = readFileSync(join(src, 'mundos/Mundo.tsx'), 'utf8')
+  assert.match(mundo, /aria-label=\{app\.name\}/)
+  assert.match(mundo, /<\/button>\s*<button\s+type="button"\s+data-pin=/)
+  assert.match(css, /\.mundo\.is-foco \.mundo__reticula\s*\{/)
+})
+
+test('la pared toma el color del mundo enfocado', () => {
+  const app = readFileSync(join(src, 'App.tsx'), 'utf8')
+  assert.match(app, /setProperty\('--ambiente', ambiente\)/)
+  assert.match(css, /transition: --ambiente 700ms ease/)
 })
 
 test('Ajustes ensena el fallo si la actualizacion no pudo ni lanzarse', () => {

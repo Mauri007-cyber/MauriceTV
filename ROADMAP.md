@@ -1,9 +1,11 @@
 # Hoja de ruta de MauriceTV
 
-Estado: **1.1.20**. Los seis fixes de la revision, el Paso 6, los avisos de
-licencia, la firma de las actualizaciones, el volumen con OSD, las cabeceras CSP,
-olvidar mandos y el diseno nuevo, ya fijo en el panel, estan cerrados; el Paso 4
+Estado: **1.1.20** publicada; la 1.1.21 se prepara en `main`. Los seis fixes de
+la revision, el Paso 6, los avisos de licencia, la firma de las actualizaciones,
+el volumen con OSD, las cabeceras CSP y olvidar mandos estan cerrados; el Paso 4
 tiene los manifiestos de la 1.1.20 y espera tu primer PR.
+El diseno fijo, sin interruptor, solo esta en `main`: la 1.1.20 que se instala
+**todavia lleva el interruptor de disenos** y el diseno fijo entra en la 1.1.21.
 Lo que queda de los diez follow-ups y lo de la 1.1.21 es el orden de abajo.
 
 ## Lo que ya quedo cerrado en 1.1.7
@@ -56,14 +58,22 @@ Lo que queda de los diez follow-ups y lo de la 1.1.21 es el orden de abajo.
   el panel lleva CSP y Ajustes puede olvidar los mandos pidiendo confirmacion
   (rota la sala; el QR viejo deja de valer). Con el QR de Ajustes se pueden
   emparejar varios mandos aunque ya haya uno (cerrado S-04 y B-08).
-- 1.1.20: el diseno nuevo pasa a ser el del panel, sin interruptor: el nucleo
-  y los tokens (`--tv-*`) en su hoja, el inicio con reloj y fecha, Ajustes, el
-  reproductor y el QR; la piel del mando la manda el panel por el canal
-  (mensaje `skin`, siempre) y la pantalla de escanear va con el diseno.
-  Twitch y Spotify comprobados en el navegador; el `.pill` duplicado y las
-  clases del interruptor fuera.
+- 1.1.20: la release publicada todavia lleva el interruptor de disenos; el
+  diseno nuevo, ya fijo y sin interruptor, no va aqui: entra en la 1.1.21.
 
 ## Lo que queda para la 1.1.21
+- El diseno fijo (ya hecho en `main`, aun sin release): el nucleo y los tokens
+  (`--tv-*`) en su hoja, el inicio con reloj y fecha, Ajustes, el reproductor y
+  el QR; la piel del mando la manda el panel por el canal (mensaje `skin`,
+  siempre) y la pantalla de escanear va con el diseno. Twitch y Spotify
+  comprobados en el navegador; el `.pill` duplicado y las clases del
+  interruptor fuera.
+- Las teclas del mando dentro de las apps (ya hecho en `main`, aun sin release):
+  al recargar el panel el kiosco dice si ya tenia una app abierta (`ready`), asi
+  que las flechas siguen moviendo entre titulos dentro de la app y el OK sigue
+  abriendo (Enter va con su retorno de carro, Espacio con `code` `Space`).
+- Rediseno «Mundos», ola 1 (hecha en `main`, sin release): la rejilla de
+  mundos con los logos recortados y la piel del mando. Ver su seccion.
 - Probar el diseno ya fijo en la tele de verdad (inicio, Ajustes y reproductor
   en 720p y 1080p) y ajustar lo que chirrie (tamanos, aire, contraste).
 - Paso 3: elegir los tamanos de QR y confirmar el aspecto en 1366x768, 1080p y
@@ -73,6 +83,50 @@ Lo que queda de los diez follow-ups y lo de la 1.1.21 es el orden de abajo.
 - Paso 5: el selector de pantalla desde el mando.
 - Hardware: el OSD del volumen en la tele de verdad (el foco de Ajustes se
   mira en el Paso 6).
+
+## Rediseno «Mundos»: dos olas para las fases 1 y 2
+
+Las tarjetas con mundo propio van en **dos olas**, no en seis fases sueltas:
+cada una deja el panel usable y probado, y la segunda no toca lo que cerro la
+primera. El mando entra en las dos, con el mismo idioma visual que la tele.
+
+### Ola 1 - Poster (hecha en `main`, sin release)
+El inicio ya es la rejilla de mundos:
+- `src/mundos/`: `Mundo.tsx` (marco, capas, logo, reticula y la estrella fuera
+  del boton), `escenas.tsx` (las ocho escenas, azar fijo por app: dos arranques
+  se ven igual), `paletas.ts` (cuatro paradas por mundo), `mundos.css` y
+  `escenas.css`.
+- Los logos van recortados a la caja real de la marca en
+  `public/logos/mundos/*.svg` y se pintan como mascara blanca con `contain`: es
+  lo que devuelve Prime Video (3,26:1) y Disney+ (1,84:1), que con el `viewBox`
+  original se quedaban en un tercio del cuadro. Max sigue con el icono de la
+  app y no queda ningun texto de «Se reproduce aqui».
+- Fuera `.card`, `.recents`, `.aura`, `.hud` y el `card-in`; el `.halo` del
+  puntero se queda. La pared toma el color del mundo enfocado (`--ambiente`,
+  700 ms).
+- Sin foco no corre nada: la escena queda en pausa congelada en su `--pose`.
+  Con Netflix enfocado, 67 de las 74 hojas estan quietas y las 7 que corren son
+  sus cortinas (nivel Medio del documento).
+- Mando: la pestana Apps es el mismo mundo en pequeno (color de marca, logo en
+  blanco y nombre), tambien con la piel del panel.
+- Medido en el navegador: 4x2 sin scroll a 1280x720 (293x261), 1440x810
+  (331x296) y 1920x1080 (447x399); tarjetas 1,12:1. Panel 18/18 pruebas y mando
+  3/3.
+- Queda de esta ola: verlo en la tele (contraste y tamano a 3 m) y decidir si el
+  QR de emparejar (solo sale con 0 mandos) puede tapar una tarjeta.
+
+### Ola 2 - Mundos vivos y mando sincronizado
+1. Reloj lento (`ritmo()` con `updatePlaybackRate`) y `Pool`: **una** escena
+   viva de verdad; el resto son posters. Con la pestana oculta, pausa.
+2. Disney en canvas y Max en WebGL, con el pool como interruptor.
+3. La luz ambiental ya esta; anadir el barrido del logo y la inclinacion con el
+   puntero del mando (`mtv:puntero`), solo en la tarjeta enfocada.
+4. Niveles de Efectos (empezar en Medio) y vigilante de FPS que baja de nivel
+   solo antes de que se note en la tele.
+5. Protocolo versionado: el panel manda `{t:'foco', app, color}` y el mando
+   tine su nucleo con ese color; si el mando es viejo, lo ignora sin romperse.
+6. Aceptacion: 60 fps a 1080p con una escena viva, cero animaciones en reposo y
+   el mando cambia con el foco sin recargar la pagina.
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay

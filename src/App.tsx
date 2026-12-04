@@ -7,6 +7,7 @@ import type { MediaState, PlayerHandle } from './players'
 import { createKiosk } from './kiosk'
 import type { Kiosk } from './kiosk'
 import Core from './Core'
+import Mundo from './mundos/Mundo'
 import {
   newRoom,
   readRemoteBase,
@@ -23,7 +24,6 @@ type Overlay = { kind: 'app'; app: AppDef } | null
 
 const EMBED_KEY = 'salon.embed'
 const PINS_KEY = 'salon.pins'
-const RECENT_KEY = 'salon.recents'
 
 function readEmbeds(): Record<string, string> {
   try {
@@ -95,7 +95,6 @@ export default function App() {
   const [qr, setQr] = useState<string | null>(null)
   const [embeds, setEmbeds] = useState<Record<string, string>>(readEmbeds)
   const [pins, setPins] = useState<string[]>(() => readIds(PINS_KEY))
-  const [recents, setRecents] = useState<string[]>(() => readIds(RECENT_KEY))
   const [cursorOn, setCursorOn] = useState(false)
   const [media, setMedia] = useState<MediaState>('idle')
   // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
@@ -142,6 +141,12 @@ export default function App() {
     ...APPS.filter((app) => !pins.includes(app.id)),
   ]
 
+  // La pared toma el color del mundo enfocado; el cambio lo anima el CSS.
+  const ambiente = home[focus]?.color
+  useEffect(() => {
+    if (ambiente) document.body.style.setProperty('--ambiente', ambiente)
+  }, [ambiente])
+
   // The grid changes columns with the window (4, 3 or 2): arrows must follow it.
   const columnCount = useCallback(() => {
     const grid = gridRef.current
@@ -154,11 +159,6 @@ export default function App() {
   // If the tab is blocked (a click that did not come from the panel itself,
   // like the phone's pointer), the overlay stays as the fallback.
   const openApp = useCallback((app: AppDef) => {
-    setRecents((value) => {
-      const next = [app.id, ...value.filter((id) => id !== app.id)].slice(0, 4)
-      writeIds(RECENT_KEY, next)
-      return next
-    })
     const kiosk = kioskRef.current
     if (kiosk) {
       kiosk.open(app.url)
@@ -767,70 +767,20 @@ export default function App() {
 
         {view === 'home' && (
           <>
-            {recents.length > 0 && (
-              <div className="recents">
-                <p className="eyebrow">Últimas</p>
-                {recents
-                  .map((id) => appById(id))
-                  .filter((app): app is AppDef => app !== null)
-                  .map((app) => (
-                    <button
-                      key={app.id}
-                      type="button"
-                      className="recent"
-                      onClick={() => openApp(app)}
-                    >
-                      <img src={app.logo} alt="" />
-                      {app.name}
-                    </button>
-                  ))}
-              </div>
-            )}
-            <div className="grid" ref={gridRef}>
-              {home.map((app, index) => {
-                const pinned = pins.includes(app.id)
-                return (
-                  <div
-                    key={app.id}
-                    className="card-wrap"
-                    style={{ ['--brand' as string]: app.color, ['--i' as string]: index }}
-                  >
-                    <button
-                      type="button"
-                      data-app={app.id}
-                      className={`card${focus === index ? ' is-focus' : ''}${pinned ? ' is-pin' : ''}`}
-                      onMouseEnter={() => setFocus(index)}
-                      onClick={() => openApp(app)}
-                    >
-                      {focus === index && (
-                        <>
-                          <span className="hud hud--tl" aria-hidden="true" />
-                          <span className="hud hud--tr" aria-hidden="true" />
-                          <span className="hud hud--bl" aria-hidden="true" />
-                          <span className="hud hud--br" aria-hidden="true" />
-                        </>
-                      )}
-                      <img src={app.logo} alt="" />
-                      <span className="card-name">{app.name}</span>
-                      {app.embeddable && <span className="card-hint">Reproductor propio</span>}
-                    </button>
-                    <button
-                      type="button"
-                      data-pin={app.id}
-                      className={`pin-btn${pinned ? ' is-on' : ''}${pinFocus === index ? ' is-focus' : ''}`}
-                      aria-pressed={pinned}
-                      aria-label={pinned ? `Quitar ${app.name} de inicio` : `Fijar ${app.name} en inicio`}
-                      title={pinned ? 'Quitar de inicio' : 'Fijar en inicio'}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        togglePin(app.id)
-                      }}
-                    >
-                      ★
-                    </button>
-                  </div>
-                )
-              })}
+            <div className="rejilla" ref={gridRef}>
+              {home.map((app, index) => (
+                <Mundo
+                  key={app.id}
+                  app={app}
+                  index={index}
+                  foco={focus === index}
+                  pinFoco={pinFocus === index}
+                  marcada={pins.includes(app.id)}
+                  onFoco={() => setFocus(index)}
+                  onAbrir={() => openApp(app)}
+                  onPin={() => togglePin(app.id)}
+                />
+              ))}
             </div>
             {pinFocus !== null && home[pinFocus] && (
               <p className="pin-hint">
@@ -999,7 +949,6 @@ export default function App() {
         </aside>
       )}
 
-      <div className="aura" aria-hidden="true" />
       <div ref={haloRef} className="halo" aria-hidden="true" />
 
       <div ref={cursorRef} className={`cursor${cursorOn ? ' is-on' : ''}`} aria-hidden="true">

@@ -1,0 +1,1247 @@
+/*
+ * Vista previa del rediseno «Mundos» (documento MauriceTV-diseno-tarjetas.md).
+ * No es el panel todavia: es la misma rejilla 4x2, las mismas tarjetas y el
+ * mismo mando por cable, pero con cada app convertida en un mundo.
+ *
+ * Medidas en px a 1080p: 1 u = 1 px (--u = 100vh / 1080). Todo lo interactivo
+ * va dentro de max(4vh, 3.5vw); el fondo y la luz van a sangre.
+ */
+
+@property --abre {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --tx {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --ty {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --ambiente {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #04050c;
+}
+
+:root {
+  --u: calc(100vh / 1080);
+  --bg: #04050c;
+  --ink: #eef2f8;
+  --muted: #97a3b6;
+  --faint: #7a879c;
+  --line: rgba(255, 255, 255, 0.09);
+  --font: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Muelles simulados (Edge/Chromium >= 113). */
+  --muelle-suave: linear(
+    0, 0.074, 0.243, 0.446, 0.642, 0.807, 0.931, 1.014, 1.061, 1.081, 1.082, 1.071, 1.055,
+    1.038, 1.023, 1.011, 1.002, 0.997, 0.994, 0.993, 0.993, 0.995, 0.996, 0.997, 0.999, 0.999,
+    1, 1, 1.001, 1.001, 1
+  );
+  --muelle-seco: linear(
+    0, 0.079, 0.247, 0.433, 0.602, 0.738, 0.841, 0.912, 0.959, 0.987, 1.002, 1.009, 1.011,
+    1.011, 1.009, 1.007, 1.005, 1.003, 1.002, 1.001, 1.001, 1, 1
+  );
+  --muelle-portal: linear(
+    0, 0.047, 0.153, 0.283, 0.415, 0.536, 0.641, 0.729, 0.8, 0.855, 0.898, 0.93, 0.953, 0.969,
+    0.981, 0.989, 0.994, 0.998, 1, 1.001, 1.001, 1.002, 1.001, 1.001, 1.001, 1.001, 1
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  --ambiente: #04050c;
+  background:
+    radial-gradient(
+      70% 55% at 50% 118%,
+      color-mix(in srgb, var(--ambiente) 38%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  /* La luz ambiental solo cambia de color: fondo estatico, 700 ms. */
+  transition: --ambiente 700ms ease;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* --- cabecera callada ------------------------------------------------------ */
+
+.shell {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(18 * var(--u));
+  padding: max(4vh, 3.5vw);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  flex-shrink: 0;
+}
+
+.reloj {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: calc(64 * var(--u));
+  line-height: 1;
+  letter-spacing: -0.03em;
+  background: linear-gradient(100deg, #fff, #5ee7ff 55%, #ff4fd8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.fecha {
+  margin: calc(6 * var(--u)) 0 0;
+  font-family: var(--mono);
+  font-size: calc(22 * var(--u));
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+}
+
+.wordmark {
+  font-size: calc(24 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, #fff, #5ee7ff 55%, #ff4fd8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.estado {
+  font-family: var(--mono);
+  font-size: calc(16 * var(--u));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+/* Nucleo mini: el estado del sistema, sin robar atencion a las tarjetas. */
+.nucleo {
+  position: relative;
+  width: calc(56 * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(94, 231, 255, 0.28);
+  box-shadow: inset 0 0 calc(18 * var(--u)) rgba(94, 231, 255, 0.14);
+}
+
+.nucleo::before,
+.nucleo::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+}
+
+.nucleo::before {
+  inset: 20%;
+  border: 1px solid rgba(94, 231, 255, 0.4);
+  animation: nucleo 7s linear infinite;
+}
+
+.nucleo::after {
+  inset: 42%;
+  background: radial-gradient(circle, #5ee7ff, rgba(94, 231, 255, 0) 70%);
+  animation: nucleo 4.5s linear infinite reverse;
+}
+
+@keyframes nucleo {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  padding: calc(8 * var(--u)) calc(14 * var(--u));
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  font-family: var(--mono);
+  font-size: calc(15 * var(--u));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pill .dot {
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  border-radius: 50%;
+  background: #5ee7ff;
+  box-shadow: 0 0 calc(12 * var(--u)) #5ee7ff;
+  animation: pulso 2.4s ease-in-out infinite;
+}
+
+@keyframes pulso {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.gear {
+  display: grid;
+  place-items: center;
+  width: calc(44 * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--faint);
+}
+
+/* --- la rejilla ------------------------------------------------------------ */
+
+.rejilla {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: calc(24 * var(--u));
+  min-height: 0;
+}
+
+.mundo-celda {
+  position: relative;
+  min-height: 0;
+}
+
+.mundo-celda:has(.is-foco) {
+  z-index: 5;
+}
+
+.mundo {
+  --escala: 1;
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  perspective: calc(900 * var(--u));
+  transition: --abre 900ms var(--muelle-suave);
+}
+
+.mundo.is-foco {
+  --abre: 1;
+  --escala: 1.08;
+}
+
+/* El foco se dibuja con la reticula y el reborde, no con el aro del navegador. */
+.mundo:focus,
+.mundo:focus-visible {
+  outline: none;
+}
+
+/* El marco es el cristal: recorta y sostiene la inclinacion. */
+.mundo__marco {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: calc(28 * var(--u));
+  transform: rotateX(calc(var(--ty) * -7deg)) rotateY(calc(var(--tx) * 7deg));
+  scale: var(--escala);
+  transition: scale 550ms var(--muelle-seco);
+  box-shadow:
+    0 calc(30 * var(--u)) calc(60 * var(--u)) calc(-24 * var(--u)) rgba(0, 0, 0, 0.75),
+    0 0 calc(110 * var(--u)) calc(-30 * var(--u))
+      color-mix(in srgb, var(--marca) calc(var(--abre) * 60%), transparent);
+}
+
+.mundo__capa {
+  position: absolute;
+}
+
+/* Fondo y arte crecen 24 u por lado: el parallax nunca ensena el borde. */
+.mundo__fondo {
+  inset: calc(-24 * var(--u));
+  transform: translate(
+    calc(var(--tx) * 4 * var(--u)),
+    calc(var(--ty) * 4 * var(--u))
+  );
+}
+
+/* Vineta, grano y la esgrima de abajo: el nombre se lee siempre. */
+.mundo__aire {
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0) 46%),
+    radial-gradient(120% 100% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55));
+}
+
+.mundo__logo {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: calc(52 * var(--u));
+  pointer-events: none;
+  transform: translate(
+    calc(var(--tx) * 16 * var(--u)),
+    calc(var(--ty) * 16 * var(--u))
+  );
+}
+
+/* Resplandor de marca: gradiente radial, sin filter: blur. */
+.mundo__bloom {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--marca) 55%, transparent),
+    transparent
+  );
+  opacity: calc(0.35 + min(var(--abre), 1) * 0.65);
+  scale: calc(0.9 + min(var(--abre), 1) * 0.25);
+}
+
+/* El logo real como mascara blanca: la forma la pone el SVG recortado.
+   La caja no lleva la forma del logo: la mascara va con `contain`, asi un
+   logo alargado (Prime Video, 3,26:1) y uno vertical (Netflix, 0,55:1) se
+   dibujan enteros y sin deformarse en la misma caja. */
+.mundo__marca {
+  position: relative;
+  width: 74%;
+  height: 78%;
+  background: #fff;
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+  filter: drop-shadow(0 calc(10 * var(--u)) calc(18 * var(--u)) rgba(0, 0, 0, 0.55));
+}
+
+.mundo__marca::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgba(255, 255, 255, 0.95) 50%,
+      transparent 65%
+    )
+    130% 0 / 250% 100% no-repeat;
+  opacity: 0;
+}
+
+.mundo.is-foco .mundo__marca::after {
+  animation: brillo 700ms 140ms var(--muelle-seco) both;
+}
+
+@keyframes brillo {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: -30% 0;
+  }
+}
+
+.mundo__texto {
+  position: absolute;
+  left: calc(26 * var(--u));
+  right: calc(26 * var(--u));
+  bottom: calc(24 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  pointer-events: none;
+}
+
+.mundo__nombre {
+  font-size: calc(34 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+/* Lo que no tiene el foco se apaga. */
+.mundo__vela {
+  position: absolute;
+  inset: 0;
+  background: #02030a;
+  opacity: 0.24;
+  transition: opacity 260ms ease;
+  pointer-events: none;
+}
+
+.mundo.is-foco .mundo__vela {
+  opacity: 0;
+}
+
+.rejilla:has(.is-foco) .mundo:not(.is-foco) .mundo__vela {
+  opacity: 0.34;
+}
+
+/* Cristal = reborde con luz + reflejo que sigue al puntero (no es un blur). */
+.mundo__cristal {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(190, 235, 255, 0.18);
+  background: radial-gradient(
+    circle at calc(50% + var(--tx) * 45%) calc(50% + var(--ty) * 45%),
+    rgba(255, 255, 255, 0.22),
+    transparent 52%
+  );
+  mix-blend-mode: soft-light;
+  opacity: calc(min(var(--abre), 1) * 0.9);
+}
+
+/* Reticula blanca (el color de marca solo es luz). */
+.mundo__reticula {
+  --g: calc(30 * var(--u));
+  --t: calc(3 * var(--u));
+  position: absolute;
+  inset: calc(14 * var(--u));
+  pointer-events: none;
+  opacity: 0;
+  background:
+    linear-gradient(#fff, #fff) left top / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) left top / var(--t) var(--g) no-repeat,
+    linear-gradient(#fff, #fff) right top / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) right top / var(--t) var(--g) no-repeat,
+    linear-gradient(#fff, #fff) left bottom / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) left bottom / var(--t) var(--g) no-repeat,
+    linear-gradient(#fff, #fff) right bottom / var(--g) var(--t) no-repeat,
+    linear-gradient(#fff, #fff) right bottom / var(--t) var(--g) no-repeat;
+}
+
+.mundo.is-foco .mundo__reticula {
+  opacity: 1;
+  animation: reticula 180ms ease-out both;
+}
+
+@keyframes reticula {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* --- los ocho mundos ------------------------------------------------------- */
+
+.esc {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--m1);
+}
+
+.esc > *,
+.esc::before {
+  position: absolute;
+}
+
+/* Luz de marca al pie de cada mundo: es lo que convierte la tarjeta en un
+   sitio (sin foco ya tiene color propio y foco de escenario). */
+.esc::before {
+  content: '';
+  inset: 0;
+  background: radial-gradient(
+    82% 62% at 50% 118%,
+    color-mix(in srgb, var(--m3) 26%, transparent),
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+/* Sin foco, la escena es un fotograma quieto (cada tarjeta en su --pose). */
+.mundo:not(.is-foco) .anda {
+  animation-play-state: paused;
+}
+
+/* Netflix: escenario con telon. */
+.esc--netflix {
+  background: radial-gradient(
+    120% 90% at 50% 112%,
+    var(--m2) 0%,
+    color-mix(in srgb, var(--m1) 92%, #000) 60%,
+    var(--m1) 100%
+  );
+}
+
+.esc--netflix .cinta {
+  top: -12%;
+  bottom: -12%;
+  left: calc(6% + var(--i) * 13.5%);
+  width: calc(7% + var(--i) * 0.8%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--m4) 62%, transparent),
+    transparent
+  );
+  -webkit-mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  mix-blend-mode: screen;
+  opacity: calc(0.25 + min(var(--abre), 1) * 0.6);
+  animation: cinta calc(11s + var(--i) * 1.3s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) + var(--i) * -1.1s);
+}
+
+@keyframes cinta {
+  from {
+    transform: translateX(-6%) skewX(-3deg);
+  }
+  to {
+    transform: translateX(calc(8% - var(--i) * 1.4%)) skewX(3deg);
+  }
+}
+
+.esc--netflix .telon {
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--m1) 88%, #000),
+    var(--m2)
+  );
+}
+
+.telon--i {
+  left: 0;
+  transform: translateX(calc(min(var(--abre), 1) * -101%));
+  box-shadow: 2px 0 24px rgba(255, 106, 94, 0.35);
+}
+
+.telon--d {
+  right: 0;
+  transform: translateX(calc(min(var(--abre), 1) * 101%));
+  box-shadow: -2px 0 24px rgba(255, 106, 94, 0.35);
+}
+
+/* Prime Video: horizonte de cine. */
+.esc--prime {
+  background: linear-gradient(to bottom, var(--m1) 0%, var(--m2) 64%, #01070f 100%);
+}
+
+.esc--prime .onda {
+  left: -12%;
+  right: -12%;
+  bottom: calc(-4% + var(--i) * 6%);
+  height: 48%;
+  background: radial-gradient(
+    60% 100% at 50% 100%,
+    color-mix(in srgb, var(--m3) 62%, transparent),
+    transparent 74%
+  );
+  animation: onda calc(9s + var(--i) * 3s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) - var(--i) * 2.2s);
+}
+
+@keyframes onda {
+  to {
+    transform: translateX(calc(-5% + var(--i) * 4%)) scaleY(1.1);
+  }
+}
+
+.esc--prime .estrellas {
+  inset: 0 0 46% 0;
+  opacity: 1;
+  background-image:
+    radial-gradient(2px 2px at 12% 26%, #dcecff, transparent),
+    radial-gradient(1.2px 1.2px at 28% 12%, #cfe8ff, transparent),
+    radial-gradient(1.6px 1.6px at 44% 34%, #eaf4ff, transparent),
+    radial-gradient(1.2px 1.2px at 58% 8%, #cfe8ff, transparent),
+    radial-gradient(1.4px 1.4px at 68% 28%, #cfe8ff, transparent),
+    radial-gradient(1.2px 1.2px at 82% 16%, #eaf4ff, transparent),
+    radial-gradient(1.3px 1.3px at 91% 40%, #cfe8ff, transparent),
+    radial-gradient(1.2px 1.2px at 20% 48%, #cfe8ff, transparent);
+}
+
+.esc--prime .destello {
+  inset: -30%;
+  opacity: 0;
+  background: linear-gradient(
+    104deg,
+    transparent 40%,
+    color-mix(in srgb, var(--m4) 55%, transparent) 49%,
+    transparent 58%
+  );
+}
+
+/* El horizonte de cine: una linea de luz sobre el mar. */
+.esc--prime .mar {
+  left: 0;
+  right: 0;
+  bottom: 41%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--m4) 70%, transparent),
+    transparent
+  );
+  box-shadow: 0 0 calc(24 * var(--u)) color-mix(in srgb, var(--m3) 45%, transparent);
+}
+
+.mundo.is-foco .esc--prime .destello {
+  animation: destello 900ms 120ms ease-out both;
+}
+
+@keyframes destello {
+  0% {
+    opacity: 0;
+    transform: translateX(-55%);
+  }
+  35% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(55%);
+  }
+}
+
+/* Disney+: noche de estrellas. */
+.esc--disney {
+  background:
+    radial-gradient(
+      58% 42% at 68% 18%,
+      color-mix(in srgb, var(--m3) 26%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(120% 100% at 50% 18%, var(--m2), var(--m1) 70%, #020616);
+}
+
+.esc--disney .cielo {
+  inset: 0;
+}
+
+.esc--disney .cielo i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #eef4ff;
+  box-shadow: 0 0 calc(8 * var(--u)) rgba(238, 244, 255, 0.95);
+  animation: titila 4.5s ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) - var(--d));
+}
+
+@keyframes titila {
+  from {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.esc--disney .cometa {
+  top: 12%;
+  left: -30%;
+  width: 34%;
+  height: calc(2 * var(--u));
+  transform: rotate(16deg);
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, #eaf2ff);
+  animation: cometa 9s 2s linear infinite;
+  animation-delay: var(--pose);
+}
+
+@keyframes cometa {
+  0% {
+    opacity: 0;
+    transform: translateX(0) rotate(16deg);
+  }
+  4% {
+    opacity: 0.9;
+  }
+  26% {
+    opacity: 0;
+    transform: translateX(300%) rotate(16deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(300%) rotate(16deg);
+  }
+}
+
+/* Max: sintonia de neon (CSS; en el panel sera un shader). */
+.esc--max {
+  background: var(--m1);
+}
+
+.esc--max .plasma {
+  inset: -30%;
+  filter: blur(calc(26 * var(--u)));
+  opacity: calc(0.7 + min(var(--abre), 1) * 0.3);
+}
+
+.esc--max .plasma--a {
+  background: conic-gradient(
+    from 0deg at 40% 60%,
+    var(--m1),
+    var(--m2),
+    var(--m3),
+    var(--m2),
+    var(--m1)
+  );
+  animation: girar 22s linear infinite;
+}
+
+.esc--max .plasma--b {
+  background: conic-gradient(
+    from 120deg at 62% 38%,
+    transparent,
+    color-mix(in srgb, var(--m3) 70%, transparent),
+    transparent 60%,
+    var(--m4),
+    transparent 90%
+  );
+  mix-blend-mode: screen;
+  animation: girar 31s linear infinite reverse;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.esc--max .estatica {
+  inset: 0;
+  opacity: calc(0.42 * (1 - min(var(--abre), 1)));
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 4px);
+  mix-blend-mode: overlay;
+}
+
+/* Apple TV+: estudio de metal. */
+.esc--apple {
+  background: radial-gradient(120% 90% at 50% 26%, #15171d, var(--m1) 68%, #04050a);
+}
+
+.esc--apple .haz {
+  inset: -40%;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 270deg,
+    rgba(255, 255, 255, 0.16) 314deg,
+    transparent 346deg
+  );
+  animation: girar 16s linear infinite;
+}
+
+.esc--apple .reflejo {
+  inset: -40%;
+  background: linear-gradient(
+    104deg,
+    transparent 44%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 56%
+  );
+  animation: reflejo 8s ease-in-out infinite;
+  animation-delay: var(--pose);
+}
+
+@keyframes reflejo {
+  0% {
+    transform: translateX(-45%);
+  }
+  70% {
+    transform: translateX(45%);
+  }
+  100% {
+    transform: translateX(45%);
+  }
+}
+
+/* YouTube: pared de reproductor. */
+.esc--youtube {
+  background: radial-gradient(120% 100% at 50% 100%, var(--m2), var(--m1) 70%, #0b0304);
+}
+
+.esc--youtube .prisma {
+  bottom: -22%;
+  left: calc(3% + var(--i) * 13.5%);
+  width: 15%;
+  aspect-ratio: 1;
+  background: color-mix(in srgb, var(--m3) 26%, transparent);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  animation: prisma calc(9s + var(--i) * 1.6s) linear infinite;
+  animation-delay: calc(var(--pose) + var(--i) * -1.8s);
+}
+
+@keyframes prisma {
+  to {
+    transform: translateY(-260%);
+  }
+}
+
+.esc--youtube .progreso {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(5 * var(--u));
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.esc--youtube .progreso::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--m3);
+  transform: scaleX(0.18);
+  transform-origin: left;
+}
+
+.mundo.is-foco .esc--youtube .progreso::after {
+  animation: llenar 900ms 120ms cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+@keyframes llenar {
+  from {
+    transform: scaleX(0.18);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Twitch: directo y chat. */
+.esc--twitch {
+  background: radial-gradient(110% 90% at 50% 110%, var(--m2), var(--m1) 72%);
+}
+
+.esc--twitch .col {
+  top: 0;
+  bottom: 0;
+  width: 18%;
+  left: calc(4% + var(--i) * 21%);
+  overflow: hidden;
+}
+
+.esc--twitch .burbuja {
+  left: 0;
+  right: 0;
+  height: calc(13 * var(--u));
+  bottom: calc(var(--j) * 26% - 20%);
+  border-radius: calc(6 * var(--u));
+  background: color-mix(in srgb, var(--m3) 46%, transparent);
+  animation: chat calc(8s + var(--i) * 2s) linear infinite;
+  animation-delay: calc(var(--pose) + var(--i) * -1.4s - var(--j) * 0.9s);
+}
+
+@keyframes chat {
+  to {
+    transform: translateY(-240%);
+  }
+}
+
+.mundo.is-foco .esc--twitch {
+  animation: glitch 320ms 60ms steps(2, end) both;
+}
+
+@keyframes glitch {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(calc(-6 * var(--u)));
+  }
+  50% {
+    transform: translateX(calc(5 * var(--u)));
+  }
+  75% {
+    transform: translateX(calc(-2 * var(--u)));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Spotify: ecualizador. */
+.esc--spotify {
+  background: radial-gradient(120% 100% at 50% 100%, var(--m2), var(--m1) 70%);
+}
+
+.esc--spotify .barra {
+  bottom: 9%;
+  left: calc(4% + var(--i) * 3.3%);
+  width: 2.2%;
+  height: calc(var(--h) * 1%);
+  border-radius: calc(4 * var(--u));
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--m3) 55%, transparent),
+    var(--m4)
+  );
+  transform-origin: bottom;
+  animation: barra calc(0.9s + var(--i) * 0.02s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) - var(--i) * 0.07s);
+}
+
+@keyframes barra {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.mundo.is-foco .esc--spotify .barra {
+  animation-duration: calc(0.5s + var(--i) * 0.01s);
+}
+
+/* --- el portal ------------------------------------------------------------- */
+
+.portal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.portal[hidden] {
+  display: none;
+}
+
+.portal__mundo {
+  position: absolute;
+  inset: 0;
+}
+
+.portal .mundo {
+  position: absolute;
+  inset: 0;
+}
+
+.portal .mundo__marco {
+  transform: none;
+  scale: 1;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.portal .mundo__marca {
+  width: 46vw;
+  height: 42vh;
+}
+
+.portal .mundo__nombre {
+  font-size: calc(64 * var(--u));
+}
+
+/* A pantalla completa no hay reticula: el foco es la propia pantalla. */
+.portal .mundo.is-foco .mundo__reticula {
+  opacity: 0;
+  animation: none;
+}
+
+/* Velo de carga: sin backdrop-filter (con el, Chromium repetia el logo de la
+   mascara del mundo que hay detras); el velo radial ya deja el mundo al fondo. */
+.portal__carga {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: end center;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  padding-bottom: calc(92 * var(--u));
+  background: linear-gradient(
+    to top,
+    rgba(4, 5, 12, 0.78),
+    rgba(4, 5, 12, 0.1) 42%,
+    transparent 68%
+  );
+}
+
+.portal__anillo {
+  width: calc(54 * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: calc(3 * var(--u)) solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--marca);
+  animation: girar 900ms linear infinite;
+}
+
+.portal__texto {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: calc(28 * var(--u));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.portal__app {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(26 * var(--u));
+  padding: max(4vh, 3.5vw);
+  text-align: center;
+  background:
+    radial-gradient(
+      70% 60% at 50% 40%,
+      color-mix(in srgb, var(--marca) 16%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+  animation: entra 220ms ease both;
+}
+
+@keyframes entra {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.portal__logo {
+  width: 52vw;
+  height: 26vh;
+  background: #fff;
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+}
+
+.portal__nombre {
+  margin: 0;
+  font-size: calc(40 * var(--u));
+  font-weight: 700;
+}
+
+.portal__nota {
+  margin: 0;
+  max-width: 46ch;
+  font-size: calc(24 * var(--u));
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.portal__atras {
+  margin-top: calc(8 * var(--u));
+  padding: calc(14 * var(--u)) calc(26 * var(--u));
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  font-family: var(--mono);
+  font-size: calc(20 * var(--u));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.portal__atras:hover,
+.portal__atras:focus-visible {
+  border-color: color-mix(in srgb, var(--marca) 70%, transparent);
+  outline: none;
+}
+
+/* --- pie de la vista previa ------------------------------------------------ */
+
+.ayuda {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: calc(17 * var(--u));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--faint);
+}
+
+/* --- ventanas estrechas (el panel del chat, o una ventana pequena) ---------- */
+
+/* La tele es 16:9: la rejilla de 4x2 esta pensada para eso. En una ventana
+   estrecha se baja a dos columnas (y a una en el movil) para poder verla. */
+@media (max-width: 1180px) {
+  :root {
+    --u: max(calc(100vw / 1280), 0.52);
+  }
+
+  body {
+    overflow: auto;
+  }
+
+  .shell {
+    height: auto;
+    min-height: 100%;
+    padding: 14px;
+    gap: 10px;
+    grid-template-rows: auto auto auto;
+  }
+
+  .reloj {
+    font-size: calc(50 * var(--u));
+  }
+
+  .fecha {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+  }
+
+  .top {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .top-actions {
+    gap: 8px;
+  }
+
+  .estado {
+    display: none;
+  }
+
+  .nucleo {
+    width: 26px;
+  }
+
+  .wordmark {
+    font-size: 15px;
+  }
+
+  .pill {
+    padding: 5px 9px;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+  }
+
+  .gear {
+    width: 30px;
+  }
+
+  .rejilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 10px;
+  }
+
+  .mundo-celda {
+    aspect-ratio: 1.15;
+  }
+
+  .mundo__marco {
+    border-radius: 16px;
+  }
+
+  .mundo__texto {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    gap: 2px;
+  }
+
+  .mundo__nombre {
+    font-size: calc(28 * var(--u));
+  }
+
+    .mundo__reticula {
+    --g: 18px;
+    --t: 2px;
+    inset: 8px;
+  }
+
+  .ayuda {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+}
+
+@media (max-width: 700px) {
+  .rejilla {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mundo-celda {
+    aspect-ratio: 1.45;
+  }
+
+  .nucleo,
+  .wordmark {
+    display: none;
+  }
+
+  .portal__logo {
+    width: 68vw;
+    height: 20vh;
+  }
+
+  .portal__nota {
+    font-size: 15px;
+  }
+}
+
+/* Con «reducir movimiento» no hay balanceo, inclinacion ni portal animado. */
+@media (prefers-reduced-motion: reduce) {
+  .mundo {
+    transition-duration: 1ms;
+  }
+
+  .esc *,
+  .nucleo::before,
+  .nucleo::after,
+  .pill .dot {
+    animation: none !important;
+  }
+
+  .mundo__marco {
+    transform: none !important;
+  }
+}

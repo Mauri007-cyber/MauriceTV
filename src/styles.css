@@ -117,8 +117,13 @@ code {
 
 .stage {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   padding: 6px 12px 0 6px;
+  /* Ajustes puede crecer; el inicio, con la rejilla en flex, cabe sin scroll. */
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
@@ -189,68 +194,8 @@ code {
   }
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  padding-bottom: 24px;
-}
-
-.card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 24px;
-  /* En ventanas bajas (720p) las dos filas tienen que caber sin scroll. */
-  min-height: min(228px, 26vh);
-  border-radius: 20px;
-  border: 1px solid var(--line);
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
-  text-align: left;
-  animation: card-in 360ms ease backwards;
-  animation-delay: calc(var(--i, 0) * 45ms);
-  transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
-}
-
-.card img {
-  width: clamp(60px, 5.8vw, 92px);
-  height: clamp(60px, 5.8vw, 92px);
-  margin-bottom: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.55));
-}
-
-.card-name {
-  font-size: 21px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.card-hint {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--faint);
-}
-
-.card.is-focus,
-.card:hover {
-  border-color: color-mix(in srgb, var(--brand) 72%, transparent);
-  background: linear-gradient(
-    150deg,
-    color-mix(in srgb, var(--brand) 18%, rgba(255, 255, 255, 0.03)),
-    rgba(255, 255, 255, 0.02)
-  );
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--brand) 62%, transparent),
-    0 26px 60px rgba(0, 0, 0, 0.5),
-    0 0 70px color-mix(in srgb, var(--brand) 30%, transparent);
-  transform: translateY(-5px) scale(1.015);
-}
-
-/* El diseno del panel: reloj grande con la fecha a la izquierda, logo a la
-   derecha y el Nucleo con el estado del mando. */
+/* El diseño del panel: reloj grande con la fecha a la izquierda, logo a la
+   derecha y el Núcleo con el estado del mando. */
 .shell--diseno .brandline {
   align-items: flex-start;
 }
@@ -330,34 +275,6 @@ code {
 }
 
 /* Esquinas de la ficha con foco: cuatro trazos, sin tocar el puntero. */
-.hud {
-  position: absolute;
-  width: 26px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--cyan);
-}
-
-.hud--tl {
-  top: 10px;
-  left: 10px;
-}
-
-.hud--tr {
-  top: 10px;
-  right: 10px;
-}
-
-.hud--bl {
-  bottom: 10px;
-  left: 10px;
-}
-
-.hud--br {
-  bottom: 10px;
-  right: 10px;
-}
-
 .panel {
   display: flex;
   flex-direction: column;
@@ -624,32 +541,6 @@ select:focus {
 }
 
 /* Fondo con vida barato: una mancha fija que solo cambia de opacidad. */
-.aura {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.aura::before {
-  content: '';
-  position: absolute;
-  inset: -20%;
-  background: radial-gradient(
-    46% 42% at 24% 22%,
-    rgba(94, 231, 255, 0.2),
-    transparent 70%
-  );
-  opacity: 0.8;
-  animation: aura-fade 18s ease-in-out infinite;
-}
-
-@keyframes aura-fade {
-  50% {
-    opacity: 0.45;
-  }
-}
 
 /* Luz que sigue al puntero: 480 px fijos movidos por transform (GPU), por
    debajo del contenido, asi que no lava los textos ni repinta la pantalla. */
@@ -671,68 +562,31 @@ select:focus {
   opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .aura::before {
-    animation: none;
-  }
-}
-
-@media (max-width: 1100px) {
-  .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 /* Antes el QR se escondia en pantallas de menos de 1500x820 px y por eso no
    salia en muchas teles (1366x768, ventana no maximizada...). Sin mando es la
    unica forma de emparejar, asi que ahora se hace compacto. */
-@media (max-width: 1500px), (max-height: 820px) {
-  .pair {
+
+@media (max-width: 1500px), (max-height: 820px) {.pair {
     right: 16px;
     bottom: 16px;
     max-width: 250px;
     gap: 10px;
     padding: 8px;
   }
-  .pair img {
+
+.pair img {
     width: 104px;
     height: 104px;
   }
-  .pair code {
+
+.pair code {
     display: none;
   }
-}
 
-/* Solo cuando la cuadricula ya no cabe (3 o 2 columnas) hace falta hueco para
-   subir la ultima fila por encima del QR. En 4 columnas (720p y 768p) caben
-   las dos filas, y ese hueco solo metia una barra de scroll de mas. */
-@media (max-width: 1100px) {
-  .stage {
-    padding-bottom: 150px;
-  }
 }
 
 /* En 720p el relleno se come la ficha y el QR se queda sin aire: se aprieta
    sin cambiar el diseno. */
-@media (max-height: 820px) {
-  .card {
-    padding: 18px;
-  }
-}
-
-@media (max-width: 760px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .card {
-    min-height: 150px;
-    padding: 16px;
-  }
-  .card img {
-    width: 42px;
-    height: 42px;
-  }
-}
 
 /* Firma MauriceTV: wordmark de entrada y tarjetas escalonadas. */
 .intro {
@@ -751,7 +605,6 @@ select:focus {
 }
 
 /* Si la tele no anima, el temporizador de React retira el intro igual. */
-
 .intro-word {
   font-size: clamp(60px, 9.4vw, 152px);
   font-weight: 700;
@@ -805,110 +658,21 @@ select:focus {
   }
 }
 
-@keyframes card-in {
-  from {
-    opacity: 0;
-    translate: 0 22px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .intro {
+@media (prefers-reduced-motion: reduce) {.intro {
     animation: intro-hide 300ms forwards;
   }
-  .intro-word,
-  .intro-line {
+
+.intro-word,
+.intro-line {
     animation: none;
   }
-  .card {
-    animation: none;
-  }
+
 }
 
 /* Inicio propio: ultimas usadas, marcadas y fijadas. */
-.recents {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 20px 0 18px;
-  flex-wrap: wrap;
-}
-
-.recents .eyebrow {
-  margin: 0 6px 0 0;
-}
-
-.recent {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.045);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.recent img {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
-}
-
-.recent:hover {
-  border-color: rgba(94, 231, 255, 0.45);
-}
-
-.card.is-pin {
-  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
-}
 
 /* La tarjeta y su estrella son hermanas: una tarjeta es un boton y dentro no
    puede ir otro. La estrella va encima, en la esquina. */
-.card-wrap {
-  position: relative;
-  display: flex;
-  min-width: 0;
-}
-
-.card-wrap > .card {
-  flex: 1;
-  width: 100%;
-}
-
-.pin-btn {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: rgba(8, 12, 22, 0.72);
-  color: var(--faint);
-  font-size: 16px;
-  line-height: 1;
-  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
-}
-
-.pin-btn:hover,
-.pin-btn:focus-visible {
-  color: var(--ink);
-  border-color: rgba(94, 231, 255, 0.5);
-  background: rgba(8, 12, 22, 0.92);
-  outline: none;
-}
-
-.pin-btn.is-on {
-  color: var(--brand, var(--cyan));
-  border-color: color-mix(in srgb, var(--brand, var(--cyan)) 55%, transparent);
-}
-
 .overlay-actions {
   display: flex;
   align-items: center;
@@ -924,17 +688,6 @@ select:focus {
 }
 
 /* La estrella de la tarjeta enfocada se marca sola: avisa de que se llega con ↑. */
-.card.is-focus ~ .pin-btn {
-  color: var(--ink);
-  border-color: rgba(94, 231, 255, 0.45);
-}
-
-.pin-btn.is-focus {
-  color: var(--ink);
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(94, 231, 255, 0.35);
-}
-
 .pin-hint {
   margin: 2px 0 22px;
   font-size: 12px;

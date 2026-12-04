@@ -73,6 +73,38 @@ export function permitirMando({ origin, host, cookie }, { token, port }) {
   return partes.includes(`mtv=${token}`)
 }
 
+// Tecla del mando a eventos de CDP, como el teclado de verdad: las flechas y
+// el OK llevan su codigo, el Espacio su `code` (Space, no `Key `), Enter su
+// retorno de carro (que es lo que activa un boton o manda el formulario) y un
+// digito `Digit7`. Asi las flechas mueven entre titulos dentro de la app y el
+// OK abre el que este elegido.
+export function teclaCdp(key) {
+  const codigos = {
+    Enter: 13,
+    Backspace: 8,
+    Tab: 9,
+    Escape: 27,
+    ArrowLeft: 37,
+    ArrowUp: 38,
+    ArrowRight: 39,
+    ArrowDown: 40,
+  }
+  const codigo = codigos[key] ?? (key?.length === 1 ? key.toUpperCase().charCodeAt(0) : 0)
+  if (!codigo) return null
+  const code =
+    key === ' '
+      ? 'Space'
+      : /^[a-z]$/i.test(key)
+        ? `Key${key.toUpperCase()}`
+        : /^[0-9]$/.test(key)
+          ? `Digit${key}`
+          : key
+  // Enter manda el retorno de carro y el Espacio el espacio: sin ellos la app
+  // se queda con la tecla pulsada sin abrir el titulo que estaba elegido.
+  const text = key === 'Enter' ? '\r' : key.length === 1 ? key : undefined
+  return { code, windowsVirtualKeyCode: codigo, nativeVirtualKeyCode: codigo, text }
+}
+
 // Version nueva vs instalada, numero a numero (1.1.10 es mas nueva que 1.1.9).
 export function masNueva(a, b) {
   const pa = String(a).split('.').map(Number)

@@ -9,6 +9,7 @@ import {
   masNueva,
   permitirMando,
   sha256Hex,
+  teclaCdp,
 } from '../lib.mjs'
 
 test('leerPantallas entiende la salida de PowerShell', () => {
@@ -92,6 +93,32 @@ test('firma del setup: la release se comprueba antes de instalar', () => {
   assert.equal(hashEnSumas('', 'lo-que-sea.exe'), null)
   // Y el sha256 del setup descargado es el que se compara.
   assert.match(sha256Hex(Buffer.from('hola')), /^[0-9a-f]{64}$/)
+})
+
+test('teclaCdp: las teclas van como un teclado de verdad dentro de la app', () => {
+  // Enter lleva el retorno de carro: es lo que activa el boton o manda el
+  // formulario de la app, no solo el codigo de la tecla.
+  assert.deepEqual(teclaCdp('Enter'), {
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+    text: '\r',
+  })
+  // El Espacio es Space (antes salia `Key ` y no llegaba a la app).
+  assert.equal(teclaCdp(' ').code, 'Space')
+  assert.equal(teclaCdp(' ').text, ' ')
+  assert.equal(teclaCdp(' ').windowsVirtualKeyCode, 32)
+  // Letras y digitos llevan su `code` de teclado.
+  assert.equal(teclaCdp('a').code, 'KeyA')
+  assert.equal(teclaCdp('a').text, 'a')
+  assert.equal(teclaCdp('7').code, 'Digit7')
+  // Las flechas mueven entre titulos y no escriben texto.
+  assert.equal(teclaCdp('ArrowDown').code, 'ArrowDown')
+  assert.equal(teclaCdp('ArrowDown').windowsVirtualKeyCode, 40)
+  assert.equal(teclaCdp('ArrowDown').text, undefined)
+  // Una tecla que no existe no manda nada roto a la app.
+  assert.equal(teclaCdp(''), null)
+  assert.equal(teclaCdp(undefined), null)
 })
 
 test('masNueva compara numero a numero (1.1.10 es mas nueva que 1.1.9)', () => {

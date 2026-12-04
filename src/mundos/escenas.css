@@ -1,0 +1,484 @@
+/*
+ * Las ocho escenas de los mundos (fase 1).
+ *
+ * Vienen de la vista previa aprobada (public/preview-mundos.css), tal cual:
+ * son composiciones de gradientes y hojas inertes, sin imagenes ni canvas, y el
+ * color lo ponen --m1..--m4 de la paleta de cada mundo. Todo lo que se mueve
+ * lleva `anda`: sin foco la animacion queda en pausa y la tarjeta es un poster.
+ *
+ * Si un id de app no tiene escena aqui, la tarjeta sale con su degradado y el
+ * logo: no rompe nada.
+ */
+
+/* --- los ocho mundos ------------------------------------------------------- */
+
+.esc {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--m1);
+}
+
+.esc > *,
+.esc::before {
+  position: absolute;
+}
+
+/* Luz de marca al pie de cada mundo: es lo que convierte la tarjeta en un
+   sitio (sin foco ya tiene color propio y foco de escenario). */
+.esc::before {
+  content: '';
+  inset: 0;
+  background: radial-gradient(
+    82% 62% at 50% 118%,
+    color-mix(in srgb, var(--m3) 26%, transparent),
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+/* Sin foco, la escena es un fotograma quieto (cada tarjeta en su --pose). */
+.mundo:not(.is-foco) .anda {
+  animation-play-state: paused;
+}
+
+/* Netflix: escenario con telon. */
+.esc--netflix {
+  background: radial-gradient(
+    120% 90% at 50% 112%,
+    var(--m2) 0%,
+    color-mix(in srgb, var(--m1) 92%, #000) 60%,
+    var(--m1) 100%
+  );
+}
+
+.esc--netflix .cinta {
+  top: -12%;
+  bottom: -12%;
+  left: calc(6% + var(--i) * 13.5%);
+  width: calc(7% + var(--i) * 0.8%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--m4) 62%, transparent),
+    transparent
+  );
+  -webkit-mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  mix-blend-mode: screen;
+  opacity: calc(0.25 + min(var(--abre), 1) * 0.6);
+  animation: cinta calc(11s + var(--i) * 1.3s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) + var(--i) * -1.1s);
+}
+
+@keyframes cinta {
+  from {
+    transform: translateX(-6%) skewX(-3deg);
+  }
+  to {
+    transform: translateX(calc(8% - var(--i) * 1.4%)) skewX(3deg);
+  }
+}
+
+.esc--netflix .telon {
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--m1) 88%, #000),
+    var(--m2)
+  );
+}
+
+.telon--i {
+  left: 0;
+  transform: translateX(calc(min(var(--abre), 1) * -101%));
+  box-shadow: 2px 0 24px rgba(255, 106, 94, 0.35);
+}
+
+.telon--d {
+  right: 0;
+  transform: translateX(calc(min(var(--abre), 1) * 101%));
+  box-shadow: -2px 0 24px rgba(255, 106, 94, 0.35);
+}
+
+/* Prime Video: horizonte de cine. */
+.esc--prime {
+  background: linear-gradient(to bottom, var(--m1) 0%, var(--m2) 64%, #01070f 100%);
+}
+
+.esc--prime .onda {
+  left: -12%;
+  right: -12%;
+  bottom: calc(-4% + var(--i) * 6%);
+  height: 48%;
+  background: radial-gradient(
+    60% 100% at 50% 100%,
+    color-mix(in srgb, var(--m3) 62%, transparent),
+    transparent 74%
+  );
+  animation: onda calc(9s + var(--i) * 3s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) - var(--i) * 2.2s);
+}
+
+@keyframes onda {
+  to {
+    transform: translateX(calc(-5% + var(--i) * 4%)) scaleY(1.1);
+  }
+}
+
+.esc--prime .estrellas {
+  inset: 0 0 46% 0;
+  opacity: 1;
+  background-image:
+    radial-gradient(2px 2px at 12% 26%, #dcecff, transparent),
+    radial-gradient(1.2px 1.2px at 28% 12%, #cfe8ff, transparent),
+    radial-gradient(1.6px 1.6px at 44% 34%, #eaf4ff, transparent),
+    radial-gradient(1.2px 1.2px at 58% 8%, #cfe8ff, transparent),
+    radial-gradient(1.4px 1.4px at 68% 28%, #cfe8ff, transparent),
+    radial-gradient(1.2px 1.2px at 82% 16%, #eaf4ff, transparent),
+    radial-gradient(1.3px 1.3px at 91% 40%, #cfe8ff, transparent),
+    radial-gradient(1.2px 1.2px at 20% 48%, #cfe8ff, transparent);
+}
+
+.esc--prime .destello {
+  inset: -30%;
+  opacity: 0;
+  background: linear-gradient(
+    104deg,
+    transparent 40%,
+    color-mix(in srgb, var(--m4) 55%, transparent) 49%,
+    transparent 58%
+  );
+}
+
+/* El horizonte de cine: una linea de luz sobre el mar. */
+.esc--prime .mar {
+  left: 0;
+  right: 0;
+  bottom: 41%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--m4) 70%, transparent),
+    transparent
+  );
+  box-shadow: 0 0 calc(24 * var(--u)) color-mix(in srgb, var(--m3) 45%, transparent);
+}
+
+.mundo.is-foco .esc--prime .destello {
+  animation: destello 900ms 120ms ease-out both;
+}
+
+@keyframes destello {
+  0% {
+    opacity: 0;
+    transform: translateX(-55%);
+  }
+  35% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(55%);
+  }
+}
+
+/* Disney+: noche de estrellas. */
+.esc--disney {
+  background:
+    radial-gradient(
+      58% 42% at 68% 18%,
+      color-mix(in srgb, var(--m3) 26%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(120% 100% at 50% 18%, var(--m2), var(--m1) 70%, #020616);
+}
+
+.esc--disney .cielo {
+  inset: 0;
+}
+
+.esc--disney .cielo i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #eef4ff;
+  box-shadow: 0 0 calc(8 * var(--u)) rgba(238, 244, 255, 0.95);
+  animation: titila 4.5s ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) - var(--d));
+}
+
+@keyframes titila {
+  from {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.esc--disney .cometa {
+  top: 12%;
+  left: -30%;
+  width: 34%;
+  height: calc(2 * var(--u));
+  transform: rotate(16deg);
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, #eaf2ff);
+  animation: cometa 9s 2s linear infinite;
+  animation-delay: var(--pose);
+}
+
+@keyframes cometa {
+  0% {
+    opacity: 0;
+    transform: translateX(0) rotate(16deg);
+  }
+  4% {
+    opacity: 0.9;
+  }
+  26% {
+    opacity: 0;
+    transform: translateX(300%) rotate(16deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(300%) rotate(16deg);
+  }
+}
+
+/* Max: sintonia de neon (CSS; en el panel sera un shader). */
+.esc--max {
+  background: var(--m1);
+}
+
+.esc--max .plasma {
+  inset: -30%;
+  filter: blur(calc(26 * var(--u)));
+  opacity: calc(0.7 + min(var(--abre), 1) * 0.3);
+}
+
+.esc--max .plasma--a {
+  background: conic-gradient(
+    from 0deg at 40% 60%,
+    var(--m1),
+    var(--m2),
+    var(--m3),
+    var(--m2),
+    var(--m1)
+  );
+  animation: girar 22s linear infinite;
+}
+
+.esc--max .plasma--b {
+  background: conic-gradient(
+    from 120deg at 62% 38%,
+    transparent,
+    color-mix(in srgb, var(--m3) 70%, transparent),
+    transparent 60%,
+    var(--m4),
+    transparent 90%
+  );
+  mix-blend-mode: screen;
+  animation: girar 31s linear infinite reverse;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.esc--max .estatica {
+  inset: 0;
+  opacity: calc(0.42 * (1 - min(var(--abre), 1)));
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 4px);
+  mix-blend-mode: overlay;
+}
+
+/* Apple TV+: estudio de metal. */
+.esc--appletv {
+  background: radial-gradient(120% 90% at 50% 26%, #15171d, var(--m1) 68%, #04050a);
+}
+
+.esc--appletv .haz {
+  inset: -40%;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 270deg,
+    rgba(255, 255, 255, 0.16) 314deg,
+    transparent 346deg
+  );
+  animation: girar 16s linear infinite;
+}
+
+.esc--appletv .reflejo {
+  inset: -40%;
+  background: linear-gradient(
+    104deg,
+    transparent 44%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 56%
+  );
+  animation: reflejo 8s ease-in-out infinite;
+  animation-delay: var(--pose);
+}
+
+@keyframes reflejo {
+  0% {
+    transform: translateX(-45%);
+  }
+  70% {
+    transform: translateX(45%);
+  }
+  100% {
+    transform: translateX(45%);
+  }
+}
+
+/* YouTube: pared de reproductor. */
+.esc--youtube {
+  background: radial-gradient(120% 100% at 50% 100%, var(--m2), var(--m1) 70%, #0b0304);
+}
+
+.esc--youtube .prisma {
+  bottom: -22%;
+  left: calc(3% + var(--i) * 13.5%);
+  width: 15%;
+  aspect-ratio: 1;
+  background: color-mix(in srgb, var(--m3) 26%, transparent);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  animation: prisma calc(9s + var(--i) * 1.6s) linear infinite;
+  animation-delay: calc(var(--pose) + var(--i) * -1.8s);
+}
+
+@keyframes prisma {
+  to {
+    transform: translateY(-260%);
+  }
+}
+
+.esc--youtube .progreso {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(5 * var(--u));
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.esc--youtube .progreso::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--m3);
+  transform: scaleX(0.18);
+  transform-origin: left;
+}
+
+.mundo.is-foco .esc--youtube .progreso::after {
+  animation: llenar 900ms 120ms cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+@keyframes llenar {
+  from {
+    transform: scaleX(0.18);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Twitch: directo y chat. */
+.esc--twitch {
+  background: radial-gradient(110% 90% at 50% 110%, var(--m2), var(--m1) 72%);
+}
+
+.esc--twitch .col {
+  top: 0;
+  bottom: 0;
+  width: 18%;
+  left: calc(4% + var(--i) * 21%);
+  overflow: hidden;
+}
+
+.esc--twitch .burbuja {
+  left: 0;
+  right: 0;
+  height: calc(13 * var(--u));
+  bottom: calc(var(--j) * 26% - 20%);
+  border-radius: calc(6 * var(--u));
+  background: color-mix(in srgb, var(--m3) 46%, transparent);
+  animation: chat calc(8s + var(--i) * 2s) linear infinite;
+  animation-delay: calc(var(--pose) + var(--i) * -1.4s - var(--j) * 0.9s);
+}
+
+@keyframes chat {
+  to {
+    transform: translateY(-240%);
+  }
+}
+
+.mundo.is-foco .esc--twitch {
+  animation: glitch 320ms 60ms steps(2, end) both;
+}
+
+@keyframes glitch {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(calc(-6 * var(--u)));
+  }
+  50% {
+    transform: translateX(calc(5 * var(--u)));
+  }
+  75% {
+    transform: translateX(calc(-2 * var(--u)));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Spotify: ecualizador. */
+.esc--spotify {
+  background: radial-gradient(120% 100% at 50% 100%, var(--m2), var(--m1) 70%);
+}
+
+.esc--spotify .barra {
+  bottom: 9%;
+  left: calc(4% + var(--i) * 3.3%);
+  width: 2.2%;
+  height: calc(var(--h) * 1%);
+  border-radius: calc(4 * var(--u));
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--m3) 55%, transparent),
+    var(--m4)
+  );
+  transform-origin: bottom;
+  animation: barra calc(0.9s + var(--i) * 0.02s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pose) - var(--i) * 0.07s);
+}
+
+@keyframes barra {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.mundo.is-foco .esc--spotify .barra {
+  animation-duration: calc(0.5s + var(--i) * 0.01s);
+}
+

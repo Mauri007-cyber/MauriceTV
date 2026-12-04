@@ -59,10 +59,19 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
         const message = JSON.parse(String(event.data)) as {
           t?: string
           open?: boolean
+          app?: boolean
           f?: Focus | null
         }
         if (message.t === 'focus') {
           options.onFocus?.(message.f ?? null)
+          return
+        }
+        // El kiosco dice al enlazar si ya tenia una app abierta: al recargar
+        // el panel (o al reconectar) el mando seguia fuera de la app y sus
+        // teclas movian las tarjetas que quedan detras.
+        if (message.t === 'ready') {
+          if (message.app) options.onOpen()
+          else options.onClose()
           return
         }
         if (message.t !== 'state') return
