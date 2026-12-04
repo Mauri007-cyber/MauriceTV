@@ -14,6 +14,8 @@ type Props = {
   app: AppDef
   index: number
   foco: boolean
+  // El mundo que vive: solo ese monta su lienzo y corre su escena.
+  viva: boolean
   pinFoco: boolean
   marcada: boolean
   onFoco: () => void
@@ -25,6 +27,7 @@ export default function Mundo({
   app,
   index,
   foco,
+  viva,
   pinFoco,
   marcada,
   onFoco,
@@ -56,7 +59,7 @@ export default function Mundo({
       >
         <span className="mundo__marco">
           <span className="mundo__capa mundo__fondo">
-            <Escena id={app.id} />
+            <Escena id={app.id} viva={viva} />
           </span>
           <span className="mundo__capa mundo__aire" aria-hidden="true" />
           <span className="mundo__capa mundo__logo" aria-hidden="true">

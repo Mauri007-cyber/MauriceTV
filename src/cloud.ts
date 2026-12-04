@@ -21,6 +21,9 @@ export type Room = {
   send: (command: Command) => void
   state: (on: boolean) => void
   focus: (focus: Focus | null) => void
+  // El color del mundo enfocado: el mando tiñe su núcleo con él. Si el mando
+  // no lo entiende, no pasa nada: es un mensaje más del canal.
+  tinte: (app: string, color: string) => void
   close: () => void
 }
 
@@ -221,6 +224,9 @@ export function startRoom(_role: 'panel' | 'mando', room: string, handlers: Room
     focus: (next) => {
       field = next
       push()
+    },
+    tinte: (app, color) => {
+      for (const conn of conns.keys()) if (conn.open) conn.send({ t: 'tinte', app, color })
     },
     close: () => {
       closed = true

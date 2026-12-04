@@ -37,6 +37,15 @@
   pointer-events: none;
 }
 
+/* El lienzo de la noche de Disney y del plasma de Max: solo cuando el mundo
+   vive (lo monta el pool), y a tamaño del marco, sin deformarse. */
+.esc__lienzo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* Sin foco, la escena es un fotograma quieto (cada tarjeta en su --pose). */
 .mundo:not(.is-foco) .anda {
   animation-play-state: paused;

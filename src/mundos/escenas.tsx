@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import './escenas.css'
+import { EstrellasVivas, PlasmaVivo } from './vivo'
 
 /*
  * La escena de cada mundo: capas inertes, sin lógica. La luz, el color y el
@@ -12,7 +13,7 @@ import './escenas.css'
  */
 
 // Azar fijo por app: las estrellas y las barras caen igual en cada arranque.
-function azarDe(id: string): () => number {
+export function azarDe(id: string): () => number {
   let semilla = 7
   for (const letra of id) semilla = (semilla * 31 + letra.charCodeAt(0)) % 2147483647
   return () => {
@@ -33,7 +34,7 @@ function Hoja({ clase, estilo }: { clase: string; estilo?: Record<string, string
   return <i className={clase} style={estilo as never} />
 }
 
-function capas(id: string): ReactNode {
+function capas(id: string, viva: boolean): ReactNode {
   const azar = azarDe(id)
 
   if (id === 'netflix') {
@@ -62,6 +63,8 @@ function capas(id: string): ReactNode {
   }
 
   if (id === 'disney') {
+    // Con el foco, la noche la dibuja el lienzo; sin él, estas estrellas de póster.
+    if (viva) return <EstrellasVivas id="disney" />
     const estrellas = Array.from({ length: 44 }, (_, i) => ({
       i,
       left: `${(azar() * 96 + 2).toFixed(2)}%`,
@@ -84,6 +87,8 @@ function capas(id: string): ReactNode {
   }
 
   if (id === 'max') {
+    // El plasma de verdad solo cuando Max es el mundo que vive.
+    if (viva) return <PlasmaVivo />
     return (
       <>
         <Hoja clase="plasma plasma--a anda" />
@@ -140,10 +145,10 @@ function capas(id: string): ReactNode {
   return null
 }
 
-export default function Escena({ id }: { id: string }) {
+export default function Escena({ id, viva = false }: { id: string; viva?: boolean }) {
   return (
     <span className={`esc esc--${id}`} aria-hidden="true">
-      {capas(id)}
+      {capas(id, viva)}
     </span>
   )
 }

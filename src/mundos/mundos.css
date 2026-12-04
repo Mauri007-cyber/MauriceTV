@@ -105,7 +105,8 @@ body {
   border-radius: calc(28 * var(--u));
   transform: rotateX(calc(var(--ty) * -7deg)) rotateY(calc(var(--tx) * 7deg));
   scale: var(--escala);
-  transition: scale 550ms var(--muelle-seco);
+  /* El puntero llega a saltos: un pelín de transición lo convierte en un giro. */
+  transition: transform 180ms ease-out, scale 550ms var(--muelle-seco);
   box-shadow:
     0 calc(30 * var(--u)) calc(60 * var(--u)) calc(-24 * var(--u)) rgba(0, 0, 0, 0.75),
     0 0 calc(110 * var(--u)) calc(-30 * var(--u))
@@ -392,13 +393,44 @@ body {
 
 /* --- pantallas y movimiento ---------------------------------------------- */
 
+/* Sin mando enlazado, la ficha de emparejar es la última celda de la fila: la
+   rejilla le da su columna y ninguna tarjeta queda debajo. */
+.rejilla--qr {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) calc(196 * var(--u));
+}
+
+/* La ficha va en su columna de la primera fila: los ocho mundos siguen en 4x2. */
+.rejilla--qr .pair {
+  grid-column: 5;
+  grid-row: 1;
+}
+
+/* Nivel póster: no corre nada, ni el mundo que tiene el foco. */
+.rejilla--poster .anda {
+  animation-play-state: paused !important;
+}
+
 /* La tele es 16:9; en una ventana estrecha se baja a dos columnas. */
 @media (max-width: 1000px) {
-  .rejilla {
+  .rejilla,
+  .rejilla--qr {
     gap: 10px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: none;
     grid-auto-rows: 1fr;
+  }
+
+  .rejilla--qr .pair {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .pair {
+    padding: 10px;
+  }
+
+  .pair img {
+    max-width: 96px;
   }
 
   .mundo__marco {

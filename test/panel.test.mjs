@@ -24,6 +24,8 @@ const codigo = hojas(src)
   .map((fichero) => readFileSync(fichero, 'utf8'))
   .join('\n')
 
+const appTexto = () => readFileSync(join(src, 'App.tsx'), 'utf8')
+
 // Clases que no aparecen en el codigo a proposito: `esc esc--${id}` se arma con
 // una plantilla, asi que el nombre de cada escena solo vive en el CSS.
 const PERMITIDAS = new Set(
@@ -51,11 +53,12 @@ test('Ajustes habla con el kiosco para version y pantallas', () => {
   assert.match(codigo, /'\/diagnostico'/)
 })
 
-test('el QR va por encima del intro y el puntero por encima del QR', () => {
-  const encimaDelIntro = /\.pair\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
-  const puntero = /\.cursor\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
-  assert.ok(encimaDelIntro && Number(encimaDelIntro[1]) > 50, 'el QR tiene que ir por encima del intro')
-  assert.ok(puntero && Number(puntero[1]) > Number(encimaDelIntro[1]), 'el puntero tiene que ir por encima del QR')
+test('la ficha del QR es una celda más y no tapa ninguna tarjeta', () => {
+  // Antes flotaba sobre la esquina; ahora el mando sin enlazar tiene su columna.
+  assert.match(css, /\.rejilla--qr\s*\{[^}]*grid-template-columns: repeat\(4/)
+  assert.doesNotMatch(css, /\.pair\s*\{[^}]*position: fixed/)
+  assert.match(appTexto(), /rejilla--qr/)
+  assert.match(css, /\.cursor\s*\{\s*position: fixed/)
 })
 
 test('olvidar mandos pide confirmacion y cambia la sala', () => {
@@ -82,7 +85,8 @@ test('el inicio lleva el diseno fijo y el puntero sigue igual', () => {
   assert.match(app, /className="reloj"/)
   assert.match(app, /className="wordmark">MauriceTV/)
   // El inicio es la rejilla de mundos: fuera las tarjetas y las «Últimas».
-  assert.match(app, /className="rejilla" ref=\{gridRef\}/)
+  assert.match(app, /className=\{`rejilla\$\{correAlgo\(efectos\)/)
+  assert.match(app, /ref=\{gridRef\}/)
   assert.doesNotMatch(css, /(^|[^\w-])\.card([^\w-]|$)/)
   assert.doesNotMatch(css, /\.recents?\b/)
   assert.doesNotMatch(css, /\.aura\b/)
@@ -198,6 +202,57 @@ test('la pared toma el color del mundo enfocado', () => {
   const app = readFileSync(join(src, 'App.tsx'), 'utf8')
   assert.match(app, /setProperty\('--ambiente', ambiente\)/)
   assert.match(css, /transition: --ambiente 700ms ease/)
+})
+
+// --- la ola 2: mundos vivos -------------------------------------------------
+
+test('solo un mundo vive: el que tiene el foco', () => {
+  const app = appTexto()
+  const escenas = readFileSync(join(src, 'mundos/escenas.tsx'), 'utf8')
+  // El pool: el lienzo solo se monta en el mundo enfocado (y si hay efectos).
+  assert.match(app, /viva=\{correAlgo\(efectos\) && focus === index\}/)
+  assert.match(escenas, /if \(viva\) return <EstrellasVivas/)
+  assert.match(escenas, /if \(viva\) return <PlasmaVivo/)
+  // Y su escena CSS corre al ritmo del nivel; las demás, en pausa por CSS.
+  const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
+  assert.match(ritmo, /playbackRate = esElVivo \? ritmo : 1/)
+})
+
+test('el reloj es uno, lento y se para con la pestaña oculta', () => {
+  const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
+  assert.match(ritmo, /requestAnimationFrame/)
+  assert.doesNotMatch(ritmo, /setInterval/)
+  assert.match(ritmo, /document\.visibilityState === 'hidden' \|\| latidos\.size === 0/)
+  assert.match(ritmo, /suave: 0\.6/)
+  assert.match(ritmo, /suscribir\(latido\)|export function suscribir/)
+})
+
+test('el vigilante de fps baja de nivel antes de que se note', () => {
+  const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
+  assert.match(ritmo, /FPS_MINIMO/)
+  assert.match(ritmo, /alBajar\?\.\(\)/)
+  assert.match(appTexto(), /vigilarFps\(\(\) =>/)
+  // Los niveles se eligen en Ajustes y se recuerdan.
+  assert.match(appTexto(), /EFECTOS\.map/)
+  assert.match(ritmo, /localStorage\.setItem\(CLAVE, nivel\)/)
+})
+
+test('en el nivel póster no corre nada, ni el mundo enfocado', () => {
+  assert.match(css, /\.rejilla--poster \.anda\s*\{\s*animation-play-state: paused !important/)
+})
+
+test('el mando recibe el color del mundo enfocado', () => {
+  const cloud = readFileSync(join(src, 'cloud.ts'), 'utf8')
+  assert.match(cloud, /tinte: \(app: string, color: string\) => void/)
+  assert.match(cloud, /t: 'tinte', app, color/)
+  assert.match(appTexto(), /roomRef\.current\?\.tinte\(app\.id, app\.color\)/)
+})
+
+test('la tarjeta enfocada se inclina con el puntero', () => {
+  const app = appTexto()
+  assert.match(app, /setProperty\('--tx', tx\.toFixed\(3\)\)/)
+  assert.match(app, /inclinar\(point\.current\.x, point\.current\.y\)/)
+  assert.match(css, /rotateX\(calc\(var\(--ty\) \* -7deg\)\) rotateY\(calc\(var\(--tx\) \* 7deg\)\)/)
 })
 
 test('Ajustes ensena el fallo si la actualizacion no pudo ni lanzarse', () => {

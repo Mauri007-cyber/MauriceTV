@@ -115,18 +115,30 @@ El inicio ya es la rejilla de mundos:
 - Queda de esta ola: verlo en la tele (contraste y tamano a 3 m) y decidir si el
   QR de emparejar (solo sale con 0 mandos) puede tapar una tarjeta.
 
-### Ola 2 - Mundos vivos y mando sincronizado
-1. Reloj lento (`ritmo()` con `updatePlaybackRate`) y `Pool`: **una** escena
-   viva de verdad; el resto son posters. Con la pestana oculta, pausa.
-2. Disney en canvas y Max en WebGL, con el pool como interruptor.
-3. La luz ambiental ya esta; anadir el barrido del logo y la inclinacion con el
-   puntero del mando (`mtv:puntero`), solo en la tarjeta enfocada.
-4. Niveles de Efectos (empezar en Medio) y vigilante de FPS que baja de nivel
-   solo antes de que se note en la tele.
-5. Protocolo versionado: el panel manda `{t:'foco', app, color}` y el mando
-   tine su nucleo con ese color; si el mando es viejo, lo ignora sin romperse.
-6. Aceptacion: 60 fps a 1080p con una escena viva, cero animaciones en reposo y
-   el mando cambia con el foco sin recargar la pagina.
+### Ola 2 - Mundos vivos y mando sincronizado (hecha en `main`, sin release)
+1. **Un solo reloj** (`src/mundos/ritmo.ts`): un pulso compartido con
+   `requestAnimationFrame` a 30 por segundo al que se suscriben los lienzos, y
+   `playbackRate` 0,6 en las animaciones del mundo enfocado (el «reloj lento»).
+   Con la pestana oculta se para; al volver sigue donde estaba.
+2. **Pool**: el lienzo solo se monta en el mundo que tiene el foco, asi que hay
+   una escena viva de verdad. Disney y Max van en canvas 2D (estrellas y cometa,
+   plasma), no en WebGL: el mismo dibujo, sin riesgo de shader en la tele.
+3. **Niveles de Efectos** en Ajustes (Poster / Suave / Vivo, por defecto Suave).
+   En Poster no corre nada, ni el enfocado: lo pausa `.rejilla--poster`.
+4. **Vigilante de FPS**: dos ventanas seguidas por debajo de 38 bajan de nivel
+   solas y avisan; el nivel se recuerda.
+5. **Inclinacion** de la tarjeta enfocada hacia el puntero del mando (y el raton
+   del PC, para probarlo), con un pelin de transicion para que no vaya a saltos.
+6. **Mando sincronizado**: el panel manda `{t:'tinte', app, color}` y el mando
+   tine su filo y su punto de estado; si el mando es viejo, lo ignora.
+7. **El QR de emparejar ya no tapa ninguna tarjeta**: es una ficha mas de la
+   rejilla, en su columna, mientras no hay mando; al enlazar el primero
+   desaparece y los mundos recuperan su tamano.
+- Medido: 4x2 intacta con la ficha del QR (0 solapes a 1440x810, 290x259 por
+  tarjeta), un solo `canvas` con Disney enfocado (978 pixeles pintados), y en
+  Poster 0 animaciones corriendo y 0 lienzos. Panel 24/24 pruebas y mando 5/5.
+- Queda de esta ola: verlo en la tele (fps reales a 1080p), el barrido del logo
+  ya esta en la ola 1, y el mando ensenando el nombre del mundo en el filo.
 
 ## Paso 1 - Cerrar la actualizacion (probar en el PC)
 - Instalar la ultima en el PC, abrir MauriceTV y esperar 20 s: si hay

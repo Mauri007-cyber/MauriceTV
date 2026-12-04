@@ -9,6 +9,16 @@ import type { Kiosk } from './kiosk'
 import Core from './Core'
 import Mundo from './mundos/Mundo'
 import {
+  EFECTOS,
+  atarVisibilidad,
+  correAlgo,
+  gobernar,
+  guardarEfectos,
+  leerEfectos,
+  vigilarFps,
+} from './mundos/ritmo'
+import type { Efectos } from './mundos/ritmo'
+import {
   newRoom,
   readRemoteBase,
   readRoom,
@@ -95,6 +105,8 @@ export default function App() {
   const [qr, setQr] = useState<string | null>(null)
   const [embeds, setEmbeds] = useState<Record<string, string>>(readEmbeds)
   const [pins, setPins] = useState<string[]>(() => readIds(PINS_KEY))
+  // Nivel de Efectos: cuánto se mueve el mundo que vive (Ajustes).
+  const [efectos, setEfectos] = useState<Efectos>(leerEfectos)
   const [cursorOn, setCursorOn] = useState(false)
   const [media, setMedia] = useState<MediaState>('idle')
   // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
@@ -141,10 +153,17 @@ export default function App() {
     ...APPS.filter((app) => !pins.includes(app.id)),
   ]
 
-  // La pared toma el color del mundo enfocado; el cambio lo anima el CSS.
+  // Sin mando enlazado, la ficha de emparejar ocupa su celda en la rejilla (y
+  // nunca se pone encima de una tarjeta).
+  const sinMando = view === 'home' && !overlay && remotes === 0 && Boolean(qr)
+
+  // La pared toma el color del mundo enfocado; el cambio lo anima el CSS. El
+  // mando recibe el mismo color para teñir su núcleo.
   const ambiente = home[focus]?.color
   useEffect(() => {
     if (ambiente) document.body.style.setProperty('--ambiente', ambiente)
+    const app = home[focus]
+    if (app) roomRef.current?.tinte(app.id, app.color)
   }, [ambiente])
 
   // The grid changes columns with the window (4, 3 or 2): arrows must follow it.
@@ -178,6 +197,46 @@ export default function App() {
     setToast(text)
     window.setTimeout(() => setToast(null), 2200)
   }, [])
+
+  // Inclinación de la tarjeta enfocada hacia el puntero (el mando mueve uno de
+  // verdad; el ratón del PC sirve para probarlo).
+  const inclinar = useCallback((x: number, y: number) => {
+    const mundo = gridRef.current?.querySelector<HTMLElement>('.mundo.is-foco')
+    if (!mundo) return
+    const caja = mundo.getBoundingClientRect()
+    if (caja.width < 1 || caja.height < 1) return
+    const tx = Math.max(-1, Math.min(1, ((x - caja.left) / caja.width) * 2 - 1))
+    const ty = Math.max(-1, Math.min(1, ((y - caja.top) / caja.height) * 2 - 1))
+    mundo.style.setProperty('--tx', tx.toFixed(3))
+    mundo.style.setProperty('--ty', ty.toFixed(3))
+  }, [])
+
+  // Un solo mundo vivo: el enfocado. Los demás están en pausa por CSS y el
+  // lienzo solo se monta en el que vive, así que la tele dibuja una escena.
+  useEffect(() => {
+    const grid = gridRef.current
+    if (!grid) return
+    for (const mundo of grid.querySelectorAll<HTMLElement>('.mundo')) {
+      mundo.style.removeProperty('--tx')
+      mundo.style.removeProperty('--ty')
+    }
+    gobernar(grid, grid.querySelector<HTMLElement>('.mundo.is-foco'), efectos)
+  }, [focus, efectos, pins])
+
+  // Con la pestaña oculta no late nada y, si la tele se queda corta dibujando,
+  // el nivel baja solo antes de que se note.
+  useEffect(() => atarVisibilidad(), [])
+  useEffect(() => {
+    vigilarFps(() => {
+      setEfectos((actual) => {
+        const siguiente: Efectos = actual === 'vivo' ? 'suave' : 'poster'
+        guardarEfectos(siguiente)
+        return siguiente
+      })
+      notify('Bajé los efectos: la tele iba justa')
+    })
+    return () => vigilarFps(null)
+  }, [notify])
 
   // Solo dentro de salon-kiosk (?kiosk=1). Ahi si se puede tener Netflix de
   // verdad: el agente abre la web en otra pestaña y le pasa raton y teclas.
@@ -492,6 +551,7 @@ export default function App() {
         // cursor feel sticky.
         if (node) node.style.transform = `translate3d(${point.current.x}px, ${point.current.y}px, 0)`
         showLight(point.current.x, point.current.y)
+        inclinar(point.current.x, point.current.y)
         if (!cursorOnRef.current) {
           cursorOnRef.current = true
           setCursorOn(true)
@@ -767,13 +827,18 @@ export default function App() {
 
         {view === 'home' && (
           <>
-            <div className="rejilla" ref={gridRef}>
+            <div
+              className={`rejilla${correAlgo(efectos) ? '' : ' rejilla--poster'}${sinMando ? ' rejilla--qr' : ''}`}
+              ref={gridRef}
+              onMouseMove={(event) => inclinar(event.clientX, event.clientY)}
+            >
               {home.map((app, index) => (
                 <Mundo
                   key={app.id}
                   app={app}
                   index={index}
                   foco={focus === index}
+                  viva={correAlgo(efectos) && focus === index}
                   pinFoco={pinFocus === index}
                   marcada={pins.includes(app.id)}
                   onFoco={() => setFocus(index)}
@@ -781,6 +846,16 @@ export default function App() {
                   onPin={() => togglePin(app.id)}
                 />
               ))}
+              {/* La ficha de emparejar va en la rejilla: así no tapa ninguna
+                  tarjeta y desaparece sola al enlazar el primer mando. */}
+              {sinMando && qr && (
+                <aside className="pair">
+                  <img src={qr} alt="Código QR para abrir el mando" width={168} height={168} />
+                  <p className="eyebrow">Mando · sin instalar</p>
+                  <strong>Escanea y manda</strong>
+                  <code>{remoteBase.replace(/^https?:\/\//, '')}</code>
+                </aside>
+              )}
             </div>
             {pinFocus !== null && home[pinFocus] && (
               <p className="pin-hint">
@@ -798,6 +873,24 @@ export default function App() {
               <button type="button" className="ghost" onClick={() => setView('home')}>
                 ← Volver a apps
               </button>
+            </div>
+            <div className="row">
+              <span className="muted small">Efectos</span>
+              {EFECTOS.map((opcion) => (
+                <button
+                  key={opcion.id}
+                  type="button"
+                  className={`ghost${efectos === opcion.id ? ' is-on' : ''}`}
+                  title={opcion.pista}
+                  aria-pressed={efectos === opcion.id}
+                  onClick={() => {
+                    setEfectos(opcion.id)
+                    guardarEfectos(opcion.id)
+                  }}
+                >
+                  {opcion.nombre}
+                </button>
+              ))}
             </div>
             <div className="row">
               <code>sala {room}</code>
@@ -935,19 +1028,6 @@ export default function App() {
           </section>
         )}
       </main>
-
-      {/* Nunca encima del reproductor: el QR tapaba el video y la barra de
-          YouTube. Al volver al panel aparece otra vez. */}
-      {qr && view === 'home' && !overlay && remotes === 0 && (
-        <aside className="pair">
-          <img src={qr} alt="Código QR para abrir el mando" width={168} height={168} />
-          <div>
-            <p className="eyebrow">Mando · sin instalar</p>
-            <strong>Escanea y manda</strong>
-            <code>{remoteBase.replace(/^https?:\/\//, '')}</code>
-          </div>
-        </aside>
-      )}
 
       <div ref={haloRef} className="halo" aria-hidden="true" />
 
