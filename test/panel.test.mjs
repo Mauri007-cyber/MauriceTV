@@ -317,9 +317,12 @@ test('el primer empujón estira el 55 %, como el UIScrollView de Apple', () => {
   assert.ok(Math.abs(estirar(1) - 0.55) < 0.02, `estirar(1) = ${estirar(1)}`)
 })
 
-test('el estiramiento se ancla al borde y deshace al volver', async () => {
-  const { atarElastico } = await import('../src/mundos/elastico.mjs')
+// El stage recorta a sus hijos: si se escala él, el contenido sale cortado en
+// sus bordes. Por eso se estira el panel de fuera (el shell), que solo lo
+// recorta el body en el borde de la pantalla.
+function paredEscalonada() {
   const oyentes = {}
+  const shell = { clientWidth: 1920, clientHeight: 1000, style: {} }
   const caja = {
     clientWidth: 1920,
     clientHeight: 1000,
@@ -328,22 +331,44 @@ test('el estiramiento se ancla al borde y deshace al volver', async () => {
     scrollLeft: 0,
     scrollTop: 0,
     style: {},
+    closest: (selector) => (selector === '.shell' ? shell : null),
+    querySelector: (selector) => (selector === '.rejilla' ? {} : null),
     addEventListener: (tipo, oyente) => {
       oyentes[tipo] = oyente
     },
     removeEventListener: () => {},
   }
+  return { caja, shell, oyentes }
+}
+
+test('el estiramiento estira el panel, no la ventana que recorta', async () => {
+  const { atarElastico } = await import('../src/mundos/elastico.mjs')
+  const { caja, shell, oyentes } = paredEscalonada()
   const soltar = atarElastico(caja)
-  const escala = () => Number(/scale\(1\.0000, ([\d.]+)\)/.exec(caja.style.transform)?.[1])
+  const escala = () => Number(/scale\(1\.0000, ([\d.]+)\)/.exec(shell.style.transform)?.[1])
   oyentes.wheel({ deltaX: 0, deltaY: 120 })
   const alto = escala()
-  assert.ok(alto > 1, `el empujón tiene que estirar: ${caja.style.transform}`)
+  assert.ok(alto > 1, `el empujón tiene que estirar: ${shell.style.transform}`)
+  // El stage se queda quieto: si se escala él, se recorta el contenido.
+  assert.equal(caja.style.transform, undefined)
   // El borde del gesto no se mueve: se estira desde el de enfrente.
-  assert.equal(caja.style.transformOrigin, 'left top')
+  assert.equal(shell.style.transformOrigin, 'left top')
   oyentes.wheel({ deltaX: 0, deltaY: -60 })
   assert.ok(escala() < alto, 'volver sobre lo andado deshace el estiramiento')
   await new Promise((listo) => setTimeout(listo, 140))
-  assert.equal(caja.style.transform, '')
+  assert.equal(shell.style.transform, '')
+  soltar()
+})
+
+test('con Ajustes delante el scroll manda y no hay estiramiento', async () => {
+  const { atarElastico } = await import('../src/mundos/elastico.mjs')
+  const { caja, shell, oyentes } = paredEscalonada()
+  // En Ajustes no hay rejilla y la lista es más alta que la ventana.
+  caja.querySelector = () => null
+  caja.scrollHeight = 2400
+  const soltar = atarElastico(caja)
+  oyentes.wheel({ deltaX: 0, deltaY: 120 })
+  assert.equal(shell.style.transform, undefined, 'Ajustes no se estira: se desplaza')
   soltar()
 })
 
