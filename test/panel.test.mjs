@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+// El medidor vive en .mjs justo para poder probarlo así, sin navegador.
+import { crearMedidorFps } from '../src/mundos/medidor.mjs'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 // Todo el CSS que se pinta: el del panel y el del diseño «Mundos».
@@ -227,11 +229,40 @@ test('el reloj es uno, lento y se para con la pestaña oculta', () => {
   assert.match(ritmo, /suscribir\(latido\)|export function suscribir/)
 })
 
+test('el vigilante mide los frames reales, no su propio tope de 30', () => {
+  // 60 por segundo durante 8 s: el pulso solo despierta 30 veces por segundo,
+  // así que si contara sus latidos mediría 30, bajaría de nivel y el inicio se
+  // quedaría en Póster. La tele va bien y no se toca nada.
+  const medidor = crearMedidorFps()
+  let bajo = false
+  for (let t = 0; t <= 8000; t += 16.7) if (medidor(t)) bajo = true
+  assert.equal(bajo, false)
+})
+
+test('y baja a Póster cuando la tele no llega a 38 fps', () => {
+  const medidor = crearMedidorFps()
+  const bajadas = []
+  for (let t = 0; t <= 6000; t += 50) if (medidor(t)) bajadas.push(Math.round(t))
+  assert.equal(bajadas.length, 1, `bajadas: ${bajadas.join(', ')} ms`)
+})
+
+test('la cuenta de frames va antes del tope de 30 por segundo', () => {
+  const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
+  const desde = ritmo.indexOf('function latir')
+  const cuerpo = ritmo.slice(desde, ritmo.indexOf('function arrancar'))
+  const mide = cuerpo.indexOf('medidor(ahora)')
+  const tope = cuerpo.indexOf('MS_MINIMO')
+  assert.ok(mide > -1, 'latir() no llama al medidor')
+  assert.ok(tope > -1 && mide < tope, 'el vigilante tiene que contar antes del tope')
+})
+
 test('el vigilante de fps baja de nivel antes de que se note', () => {
   const ritmo = readFileSync(join(src, 'mundos/ritmo.ts'), 'utf8')
-  assert.match(ritmo, /FPS_MINIMO/)
-  assert.match(ritmo, /alBajar\?\.\(\)/)
+  assert.match(ritmo, /import \{ crearMedidorFps \} from '\.\/medidor\.mjs'/)
+  assert.match(ritmo, /if \(medidor\(ahora\)\) alBajar\?\.\(\)/)
   assert.match(appTexto(), /vigilarFps\(\(\) =>/)
+  // En Póster ya no hay nada que bajar: no avisa en bucle.
+  assert.match(appTexto(), /if \(actual === 'poster'\) return/)
   // Los niveles se eligen en Ajustes y se recuerdan.
   assert.match(appTexto(), /EFECTOS\.map/)
   assert.match(ritmo, /localStorage\.setItem\(CLAVE, nivel\)/)

@@ -11,6 +11,8 @@
  */
 
 /** Niveles de Efectos de Ajustes. */
+import { crearMedidorFps } from './medidor.mjs'
+
 export type Efectos = 'poster' | 'suave' | 'vivo'
 
 export const EFECTOS: { id: Efectos; nombre: string; pista: string }[] = [
@@ -64,17 +66,15 @@ type Latido = (ahora: number, dt: number) => void
 const latidos = new Set<Latido>()
 let marco = 0
 let ultimo = 0
-let espera = 0
-let marcos = 0
-let faltas = 0
 let alBajar: (() => void) | null = null
 
 // Respirar no necesita 60 por segundo: con 30 el ojo no lo nota y la tele
-// respira. Un lienzo que pide más se queda sin latidos.
+// respira. Un lienzo que pide más se queda sin latidos. Ojo: este tope es del
+// pulso, no del vigilante (ver crearMedidorFps).
 const MS_MINIMO = 32
-// Si la tele no llega a esto durante dos ventanas seguidas, se baja de nivel.
-const FPS_MINIMO = 38
-const VENTANA_MS = 2000
+
+// Uno solo para toda la app: cada reinicio del pulso empieza ventana nueva.
+let medidor = crearMedidorFps()
 
 export function vigilarFps(aviso: (() => void) | null): void {
   alBajar = aviso
@@ -86,25 +86,14 @@ function latir(ahora: number): void {
     parar()
     return
   }
+  // El vigilante va antes del tope: mide los frames reales, no los que el
+  // pulso deja pasar.
+  if (medidor(ahora)) alBajar?.()
+
   if (!ultimo) ultimo = ahora
   const dt = ahora - ultimo
   if (dt < MS_MINIMO) return
   ultimo = ahora
-
-  // Vigilante: fps medios de la ventana, y dos ventanas flojas seguidas bajan.
-  espera += dt
-  marcos += 1
-  if (espera >= VENTANA_MS) {
-    const fps = (marcos * 1000) / espera
-    espera = 0
-    marcos = 0
-    if (fps < FPS_MINIMO) faltas += 1
-    else faltas = 0
-    if (faltas >= 2) {
-      faltas = 0
-      alBajar?.()
-    }
-  }
 
   for (const latido of latidos) latido(ahora, dt)
 }
@@ -112,8 +101,7 @@ function latir(ahora: number): void {
 function arrancar(): void {
   if (marco || latidos.size === 0) return
   ultimo = 0
-  espera = 0
-  marcos = 0
+  medidor = crearMedidorFps()
   marco = requestAnimationFrame(latir)
 }
 

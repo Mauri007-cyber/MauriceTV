@@ -107,6 +107,9 @@ export default function App() {
   const [pins, setPins] = useState<string[]>(() => readIds(PINS_KEY))
   // Nivel de Efectos: cuánto se mueve el mundo que vive (Ajustes).
   const [efectos, setEfectos] = useState<Efectos>(leerEfectos)
+  // El vigilante de fps lee el nivel sin depender del render.
+  const efectosRef = useRef(efectos)
+  efectosRef.current = efectos
   const [cursorOn, setCursorOn] = useState(false)
   const [media, setMedia] = useState<MediaState>('idle')
   // Lo que el reproductor abierto sabe hacer: Spotify no tiene volumen propio.
@@ -228,11 +231,13 @@ export default function App() {
   useEffect(() => atarVisibilidad(), [])
   useEffect(() => {
     vigilarFps(() => {
-      setEfectos((actual) => {
-        const siguiente: Efectos = actual === 'vivo' ? 'suave' : 'poster'
-        guardarEfectos(siguiente)
-        return siguiente
-      })
+      const actual = efectosRef.current
+      // En Póster ya no hay nada que bajar: sin esto avisaba en bucle.
+      if (actual === 'poster') return
+      const siguiente: Efectos = actual === 'vivo' ? 'suave' : 'poster'
+      efectosRef.current = siguiente
+      setEfectos(siguiente)
+      guardarEfectos(siguiente)
       notify('Bajé los efectos: la tele iba justa')
     })
     return () => vigilarFps(null)
@@ -560,6 +565,10 @@ export default function App() {
         hideTimer.current = window.setTimeout(() => {
           cursorOnRef.current = false
           setCursorOn(false)
+          // Sin puntero, la tarjeta vuelve a su sitio.
+          const mundo = gridRef.current?.querySelector<HTMLElement>('.mundo.is-foco')
+          mundo?.style.removeProperty('--tx')
+          mundo?.style.removeProperty('--ty')
         }, 2600)
         const target = document.elementFromPoint(point.current.x, point.current.y)?.closest<HTMLElement>('[data-app]')
         if (target) {
