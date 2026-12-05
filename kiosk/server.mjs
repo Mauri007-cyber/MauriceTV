@@ -8,7 +8,9 @@
 //   node server.mjs --tv-x 1920 --browser "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 //
 // Mensajes que manda el panel por /agent:
-//   {t:'open', url}  abre la web en una pestaña nueva y le pasa el control
+//   {t:'open', url, app}  abre la web en una pestaña nueva y le pasa el control
+//                        (app dice cuál es, para navegar por títulos con las
+//                        teclas en las apps de catálogo)
 //   {t:'close'}      cierra esa pestaña y vuelve al panel
 //   {t:'move', dx, dy}
 //   {t:'click'}      {t:'key', v}      {t:'text', v}      {t:'scroll', dy}
@@ -895,8 +897,14 @@ let cdpId = 0
 const cdpPending = new Map()
 let panelTarget = ''
 let appTarget = ''
+// La app abierta (netflix, prime...): decide si las flechas mueven entre
+// títulos o son del vídeo.
+let appKind = ''
 let session = ''
 const point = { x: 0, y: 0 }
+// El tamaño de la página: el puntero no puede salirse de la vista, o el ratón
+// de verdad acaba fuera y ni el clic ni la rueda hacen nada (se traba).
+const view = { w: 1280, h: 720 }
 let moveAt = 0
 
 function cdp(method, params = {}, useSession = true) {
@@ -935,6 +943,7 @@ async function connectCdp() {
           // terceros): el panel se entera y el mando vuelve a «inicio».
           if (message.params?.targetId === appTarget) {
             appTarget = ''
+            appKind = ''
             session = ''
             broadcast({ t: 'state', open: false })
             broadcast({ t: 'focus', f: null })
@@ -998,17 +1007,36 @@ const CURSOR = (x, y) => `(() => {
     const punto = document.getElementById('__salon_cursor')
     if (punto) punto.style.opacity = '0'
   }, 2200)
+  // El tamaño de la ventana va de vuelta: el agente lo necesita para no
+  // dejar el ratón fuera de la página.
+  return [window.innerWidth, window.innerHeight]
 })()`
+
+// El puntero se queda dentro de la vista: fuera de ella el ratón de verdad no
+// pinta nada y el clic y la rueda se traban.
+function dentro() {
+  point.x = Math.min(Math.max(0, point.x), Math.max(0, view.w - 1))
+  point.y = Math.min(Math.max(0, point.y), Math.max(0, view.h - 1))
+}
 
 async function paintCursor() {
   try {
-    await cdp('Runtime.evaluate', { expression: CURSOR(point.x, point.y) })
+    const tamano = await cdp('Runtime.evaluate', {
+      expression: CURSOR(point.x, point.y),
+      returnByValue: true,
+    })
+    const [ancho, alto] = Array.isArray(tamano?.result?.value) ? tamano.result.value : []
+    if (Number(ancho) > 0 && Number(alto) > 0) {
+      view.w = Number(ancho)
+      view.h = Number(alto)
+    }
   } catch {
     /* la pagina aun no tiene body */
   }
 }
 
-async function openApp(url) {
+async function openApp(url, app = '') {
+  appKind = app
   await findPanel()
   // Una sola pestaña para las apps: si ya hay una abierta, se navega esa. Antes
   // cada app abria una pestaña nueva y Netflix seguia sonando por detras al
@@ -1021,9 +1049,12 @@ async function openApp(url) {
         await cdp('Page.navigate', { url })
         await cdp('Target.activateTarget', { targetId: appTarget }, false)
         await hookFocus()
+        await hookNav()
         await new Promise((r) => setTimeout(r, 900))
-        point.x = 400
-        point.y = 300
+        await paintCursor()
+        // El puntero arranca en el centro de la página, no en una esquina.
+        point.x = view.w / 2
+        point.y = view.h / 2
         await paintCursor()
         broadcast({ t: 'state', open: true })
         console.log('app cambiada', url)
@@ -1040,10 +1071,13 @@ async function openApp(url) {
   await cdp('Target.activateTarget', { targetId }, false)
   await attach(targetId)
   await hookFocus()
+  await hookNav()
   // Deja que cargue antes de pintar el cursor y avisar.
   await new Promise((r) => setTimeout(r, 900))
-  point.x = 400
-  point.y = 300
+  await paintCursor()
+  // El puntero arranca en el centro de la página, no en una esquina.
+  point.x = view.w / 2
+  point.y = view.h / 2
   await paintCursor()
   broadcast({ t: 'state', open: true })
   console.log('app abierta', url)
@@ -1058,6 +1092,7 @@ async function closeApp() {
     }
   }
   appTarget = ''
+  appKind = ''
   session = ''
   await findPanel()
   if (panelTarget) {
@@ -1173,6 +1208,166 @@ async function hookFocus() {
   }
 }
 
+// --- moverse por la app con las teclas ------------------------------------
+
+// Apps de catálogo: su web no responde a las flechas (Netflix navega con Tab),
+// así que el mando mueve el foco entre los títulos. En los reproductores
+// (YouTube, Twitch, Spotify) las flechas son del vídeo y no se tocan.
+const NAV_APPS = new Set(['netflix', 'prime', 'disney', 'max', 'appletv'])
+
+// Script que se cuela en la página: las flechas buscan el título siguiente en
+// esa dirección, lo enfocan y lo dejan a la vista; el OK abre el enfocado (un
+// título que no es un enlace ni un botón se pulsa con un clic).
+const NAV_SCRIPT = `(() => {
+  if (window.__mtvNav) return
+  const QUIET = 'a[href], button, [role="button"], [role="link"], [role="tab"], [tabindex]:not([tabindex="-1"]), summary, input[type="checkbox"], input[type="radio"], select'
+  let last = null
+  const writable = (el) => {
+    if (!el) return false
+    if (el.tagName === 'TEXTAREA' || el.isContentEditable) return true
+    if (el.tagName !== 'INPUT') return false
+    const type = String(el.getAttribute('type') || 'text').toLowerCase()
+    return ['text', 'search', 'email', 'password', 'tel', 'url', 'number', 'date'].includes(type)
+  }
+  const visible = (el) => {
+    if (!el || !el.isConnected || typeof el.getBoundingClientRect !== 'function') return false
+    const box = el.getBoundingClientRect()
+    if (box.width < 2 || box.height < 2) return false
+    const style = getComputedStyle(el)
+    if (style.visibility === 'hidden' || style.display === 'none') return false
+    if (Number(style.opacity) < 0.05) return false
+    return box.bottom > -240 && box.top < innerHeight + 240 && box.right > -240 && box.left < innerWidth + 240
+  }
+  const middle = (el) => {
+    const box = el.getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2, w: box.width, h: box.height }
+  }
+  // El aro del foco va por atributo y una regla, no por style: la web usa su
+  // style para sus transformaciones y no se puede pisar.
+  const paint = (el) => {
+    for (const viejo of document.querySelectorAll('[data-mtv-nav]')) {
+      if (viejo === el) continue
+      viejo.removeAttribute('data-mtv-nav')
+    }
+    if (el) el.setAttribute('data-mtv-nav', '1')
+  }
+  const settle = (el) => {
+    last = el
+    paint(el)
+    try {
+      el.focus({ preventScroll: true })
+    } catch {
+      /* sin foco */
+    }
+    try {
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'auto' })
+    } catch {
+      /* sin scroll */
+    }
+  }
+  const candidates = () => {
+    const nodes = [...document.querySelectorAll(QUIET)].filter(visible)
+    // Un enlace dentro de una tarjeta es la tarjeta: se queda el de fuera.
+    return nodes.filter((el) => !nodes.some((otro) => otro !== el && otro.contains(el)))
+  }
+  window.__mtvNav = (dir) => {
+    // Escribiendo no se navega: las flechas son del cursor del texto.
+    if (writable(document.activeElement)) return false
+    const nodes = candidates()
+    if (!nodes.length) return false
+    let from = last
+    if (!from || !visible(from)) {
+      const actual = document.activeElement
+      from = actual && actual !== document.body && visible(actual) ? actual : null
+    }
+    if (!from) {
+      // Sin punto de partida (la página acaba de cargar) se va al primero.
+      settle(nodes[0])
+      return true
+    }
+    const base = middle(from)
+    let best = null
+    let bestScore = Infinity
+    for (const el of nodes) {
+      if (el === from || from.contains(el) || el.contains(from)) continue
+      const spot = middle(el)
+      const dx = spot.x - base.x
+      const dy = spot.y - base.y
+      let ahead = 0
+      let side = 0
+      if (dir === 'ArrowRight') { ahead = dx; side = dy }
+      else if (dir === 'ArrowLeft') { ahead = -dx; side = dy }
+      else if (dir === 'ArrowDown') { ahead = dy; side = dx }
+      else { ahead = -dy; side = dx }
+      // Menos de una cuarta parte de su ancho no es «al lado»: es el mismo.
+      if (ahead < Math.max(8, Math.min(spot.w, base.w) * 0.25)) continue
+      // En la misma fila manda el de al lado; fuera de ella se cuenta el salto
+      // entero, para no colarse a la tarjeta de la fila de abajo.
+      const fila = Math.abs(side) <= Math.max(24, Math.min(spot.h, base.h) * 0.5)
+      const score = fila ? ahead + Math.abs(side) * 0.5 : ahead + Math.abs(side) * 2.5
+      if (score >= bestScore) continue
+      bestScore = score
+      best = el
+    }
+    if (!best) return false
+    settle(best)
+    return true
+  }
+  window.__mtvEnter = () => {
+    const el = last && last.isConnected ? last : document.activeElement
+    if (!el || !el.isConnected || el === document.body) return false
+    const tag = el.tagName
+    if (tag === 'A' || tag === 'BUTTON' || tag === 'SUMMARY') return false
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return false
+    if (el.isContentEditable) return false
+    el.click()
+    return true
+  }
+  window.__mtvReset = () => {
+    last = null
+    paint(null)
+  }
+  const regla = document.createElement('style')
+  regla.textContent = '[data-mtv-nav] { outline: 2px solid #5ee7ff !important; outline-offset: 3px !important; border-radius: 4px; }'
+  ;(document.head || document.documentElement).appendChild(regla)
+  document.addEventListener('focusin', (event) => {
+    if (writable(event.target)) paint(null)
+  }, true)
+})()`
+
+// La página contesta si la tecla sirvió (true) o hay que pasarla a la web tal
+// cual (false): así los reproductores no pierden sus flechas.
+async function evaluate(expression) {
+  const answer = await cdp('Runtime.evaluate', { expression, returnByValue: true })
+  return answer?.result?.value
+}
+
+async function navigate(dir) {
+  try {
+    return (await evaluate(`Boolean(window.__mtvNav && window.__mtvNav(${JSON.stringify(dir)}))`)) === true
+  } catch {
+    return false
+  }
+}
+
+async function activate() {
+  try {
+    return (await evaluate('Boolean(window.__mtvEnter && window.__mtvEnter())')) === true
+  } catch {
+    return false
+  }
+}
+
+async function hookNav() {
+  try {
+    await cdp('Runtime.enable')
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: NAV_SCRIPT })
+    await cdp('Runtime.evaluate', { expression: NAV_SCRIPT })
+  } catch {
+    /* sin navegación, las teclas siguen yendo a la web */
+  }
+}
+
 // --- volumen del sistema ----------------------------------------------------
 
 const VOLUME_KEYS = { up: 175, down: 174, mute: 173 }
@@ -1239,7 +1434,7 @@ function numero(valor, tope) {
 
 async function handle(message) {
   if (message.t === 'open' && typeof message.url === 'string') {
-    await openApp(message.url)
+    await openApp(message.url, typeof message.app === 'string' ? message.app : '')
     return
   }
   if (message.t === 'close') {
@@ -1251,6 +1446,8 @@ async function handle(message) {
     if (!appTarget || !session) return
     try {
       await cdp('Runtime.evaluate', { expression: 'history.back()' })
+      // La página nueva no tiene el título enfocado de la anterior.
+      await cdp('Runtime.evaluate', { expression: 'window.__mtvReset && window.__mtvReset()' })
     } catch {
       /* la pagina puede no tener historial */
     }
@@ -1264,6 +1461,8 @@ async function handle(message) {
   if (message.t === 'move') {
     point.x = Math.max(0, point.x + numero(message.dx, 2000))
     point.y = Math.max(0, point.y + numero(message.dy, 2000))
+    // Se queda dentro de la vista: fuera, la rueda y el clic no hacen nada.
+    dentro()
     const now = Date.now()
     if (now - moveAt < 28) return
     moveAt = now
@@ -1272,6 +1471,7 @@ async function handle(message) {
     return
   }
   if (message.t === 'click') {
+    dentro()
     await paintCursor()
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y, button: 'none' })
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 })
@@ -1279,6 +1479,7 @@ async function handle(message) {
     return
   }
   if (message.t === 'scroll') {
+    dentro()
     await cdp('Input.dispatchMouseEvent', {
       type: 'mouseWheel',
       x: point.x,
@@ -1294,6 +1495,14 @@ async function handle(message) {
     return
   }
   if (message.t === 'key' && typeof message.v === 'string') {
+    // En las apps de catálogo (Netflix y compañía) las flechas no hacen nada
+    // en su web: mueven el foco entre los títulos y el OK abre el enfocado.
+    // En los reproductores y en los campos de texto, las teclas siguen siendo
+    // de la página, como antes.
+    if (NAV_APPS.has(appKind)) {
+      if (message.v.startsWith('Arrow') && (await navigate(message.v))) return
+      if (message.v === 'Enter' && (await activate())) return
+    }
     await pressKey(message.v)
   }
 }

@@ -156,11 +156,26 @@ test('si no se puede escribir el setup o el .cmd, el kiosco sigue vivo', () => {
 test('cambiar de app navega la misma pestaña y no deja Netflix detrás', () => {
   // Antes cada app abría una pestaña nueva y Netflix seguía sonando por
   // detrás al cambiar a otra desde el mando.
-  const abrir = servidor.slice(servidor.indexOf('async function openApp(url)'))
+  const abrir = servidor.slice(servidor.indexOf('async function openApp(url, app = \'\')'))
   assert.match(abrir, /Page.navigate/)
   const navegar = abrir.indexOf('Page.navigate')
   const crear = abrir.indexOf('Target.createTarget')
   assert.ok(navegar > 0 && crear > navegar, 'la app nueva abre otra pestaña en vez de reusar la que hay')
+})
+
+test('las flechas mueven entre títulos y el puntero no se sale de la página', () => {
+  // Netflix no responde a las flechas: el agente mueve el foco entre títulos
+  // y el OK abre el enfocado; las teclas de los reproductores no se tocan.
+  assert.match(servidor, /const NAV_APPS = new Set/)
+  assert.match(servidor, /window\.__mtvNav = \(dir\)/)
+  assert.match(servidor, /window\.__mtvEnter = \(\)/)
+  assert.match(servidor, /await hookNav\(\)/)
+  assert.match(servidor, /message\.v\.startsWith\('Arrow'\) && \(await navigate\(message\.v\)\)/)
+  // El puntero de verdad no puede salir de la página: fuera de ella el clic
+  // y la rueda no hacen nada (se trababa al scrollear al borde).
+  assert.match(servidor, /function dentro\(\)/)
+  assert.match(servidor, /Math\.max\(0, view\.w - 1\)/)
+  assert.match(servidor, /return \[window\.innerWidth, window\.innerHeight\]/)
 })
 
 test('el autodiagnóstico dice en qué paso falló la actualización', () => {

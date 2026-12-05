@@ -5,7 +5,9 @@
 import type { Focus } from './cloud'
 
 export type Kiosk = {
-  open: (url: string) => void
+  // La app va con la web: el agente sabe si es Netflix (para moverse entre
+  // títulos con las teclas) o un reproductor (ahí las teclas son del vídeo).
+  open: (url: string, app?: string) => void
   close: () => void
   back: () => void
   move: (dx: number, dy: number) => void
@@ -101,7 +103,7 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
   connect()
 
   return {
-    open: (url) => send({ t: 'open', url }),
+    open: (url, app) => send({ t: 'open', url, app }),
     close: () => send({ t: 'close' }),
     // Atrás dentro de la web abierta, no cerrarla (para eso está close).
     back: () => send({ t: 'back' }),

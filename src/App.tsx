@@ -208,7 +208,9 @@ export default function App() {
   const openApp = useCallback((app: AppDef) => {
     const kiosk = kioskRef.current
     if (kiosk) {
-      kiosk.open(app.url)
+      // La app viaja con la web: el agente mueve entre títulos con las teclas
+      // en Netflix y compañía, y las deja para el vídeo en YouTube o Twitch.
+      kiosk.open(app.url, app.id)
       return
     }
     if (!app.embeddable) {
