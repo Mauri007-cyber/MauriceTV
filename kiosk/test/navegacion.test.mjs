@@ -5,258 +5,26 @@
 // no que el código lo diga.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { connect, createServer } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const aqui = fileURLToPath(new URL('.', import.meta.url))
+import {
+  arrancarMock,
+  conectar,
+  esperarCdp,
+  estadoDe,
+  hasta as hastaKiosco,
+  limpiar,
+  montarKiosco,
+  registroDe,
+} from './arnes.mjs'
 
+const caja = { texto: '' }
 let kiosco = null
 let falso = null
-let puerto = 0
-let cdpPuerto = 0
-let carpeta = ''
-let salida = ''
 let cliente = null
 
-function puertoLibre() {
-  return new Promise((listo) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address()
-      s.close(() => listo(port))
-    })
-  })
-}
-
-async function esperarHttp(url, ms = 10000) {
-  const fin = Date.now() + ms
-  for (;;) {
-    try {
-      const respuesta = await fetch(url)
-      if (respuesta.ok) return respuesta
-    } catch {
-      /* aun no escucha */
-    }
-    if (Date.now() > fin) throw new Error(`no responde ${url}: ${salida}`)
-    await new Promise((r) => setTimeout(r, 100))
-  }
-}
-
-async function arrancar() {
-  puerto = await puertoLibre()
-  cdpPuerto = await puertoLibre()
-  carpeta = mkdtempSync(join(tmpdir(), 'mtv-nav-'))
-  const dist = join(carpeta, 'dist')
-  mkdirSync(dist, { recursive: true })
-  writeFileSync(join(dist, 'index.html'), '<!doctype html><html><body>panel</body></html>')
-  falso = spawn(process.execPath, [join(aqui, 'mock-cdp.mjs')], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, MOCK_CDP_PORT: String(cdpPuerto), MOCK_PANEL_PORT: String(puerto) },
-  })
-  falso.stdout.on('data', (trozo) => {
-    salida += trozo.toString()
-  })
-  falso.stderr.on('data', (trozo) => {
-    salida += trozo.toString()
-  })
-  await esperarHttp(`http://127.0.0.1:${cdpPuerto}/json/version`)
-
-  kiosco = spawn(
-    process.execPath,
-    [
-      join(aqui, '..', 'server.mjs'),
-      '--port',
-      String(puerto),
-      '--cdp',
-      String(cdpPuerto),
-      '--no-browser',
-      '--dist',
-      dist,
-      '--profile',
-      join(carpeta, 'perfil'),
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  )
-  kiosco.stdout.on('data', (trozo) => {
-    salida += trozo.toString()
-  })
-  kiosco.stderr.on('data', (trozo) => {
-    salida += trozo.toString()
-  })
-  await new Promise((listo, fallo) => {
-    const t = setTimeout(() => fallo(new Error(`el kiosco no arranco: ${salida}`)), 15000)
-    kiosco.on('exit', (code) => {
-      clearTimeout(t)
-      fallo(new Error(`el kiosco salio ${code}: ${salida}`))
-    })
-    const mirar = () => {
-      if (!salida.includes('panel en')) return
-      clearTimeout(t)
-      kiosco.stdout.off('data', mirar)
-      listo()
-    }
-    kiosco.stdout.on('data', mirar)
-    mirar()
-  })
-  // «panel en» sale antes de engancharse al navegador: sin esperar a /health
-  // el primer `open` llega cuando aun no hay CDP y se pierde.
-  const fin = Date.now() + 15000
-  for (;;) {
-    const salud = await fetch(`http://127.0.0.1:${puerto}/health`).then((r) => r.json())
-    if (salud.cdp) break
-    if (Date.now() > fin) throw new Error(`el kiosco no engancho al CDP: ${salida}`)
-    await new Promise((r) => setTimeout(r, 100))
-  }
-}
-
-after(() => {
-  cliente?.cerrar()
-  kiosco?.kill('SIGKILL')
-  falso?.kill('SIGKILL')
-  if (carpeta) rmSync(carpeta, { recursive: true, force: true })
-})
-
-// --- cliente que hace de panel ---------------------------------------------
-
-function leerTrama(buf) {
-  if (buf.length < 2) return null
-  const opcode = buf[0] & 0x0f
-  let largo = buf[1] & 0x7f
-  let offset = 2
-  if (largo === 126) {
-    if (buf.length < 4) return null
-    largo = buf.readUInt16BE(2)
-    offset = 4
-  } else if (largo === 127) {
-    if (buf.length < 10) return null
-    largo = Number(buf.readBigUInt64BE(2))
-    offset = 10
-  }
-  if (buf.length < offset + largo) return null
-  return { opcode, payload: buf.subarray(offset, offset + largo), size: offset + largo }
-}
-
-// El navegador enmascara lo que manda: el kiosco espera tramas de cliente.
-function trama(texto) {
-  const cuerpo = Buffer.from(texto)
-  const mascara = Buffer.from([0x12, 0x34, 0x56, 0x78])
-  const cabeza =
-    cuerpo.length < 126
-      ? Buffer.from([0x81, 0x80 | cuerpo.length])
-      : (() => {
-          const head = Buffer.from([0x81, 0x80 | 126, 0, 0])
-          head.writeUInt16BE(cuerpo.length, 2)
-          return head
-        })()
-  return Buffer.concat([cabeza, mascara, Buffer.from(cuerpo.map((b, i) => b ^ mascara[i % 4]))])
-}
-
-function conectar(cookie) {
-  return new Promise((listo, fallo) => {
-    let resuelto = false
-    const recibidos = []
-    const oyentes = []
-    let buffer = Buffer.alloc(0)
-    let cabecera = ''
-    const acabar = (error) => {
-      if (resuelto) return
-      resuelto = true
-      fallo(error)
-    }
-    const socket = connect(puerto, '127.0.0.1')
-    const api = {
-      mandar: (mensaje) => socket.write(trama(JSON.stringify(mensaje))),
-      marcar: () => recibidos.length,
-      esperar: (tipo, desde = 0, ms = 5000) => {
-        const ya = recibidos.slice(desde).find((m) => m.t === tipo)
-        if (ya) return Promise.resolve(ya)
-        return new Promise((ok, mal) => {
-          let t = 0
-          const mirar = (m) => {
-            if (m.t !== tipo) return
-            clearTimeout(t)
-            oyentes.splice(oyentes.indexOf(mirar), 1)
-            ok(m)
-          }
-          t = setTimeout(() => {
-            oyentes.splice(oyentes.indexOf(mirar), 1)
-            mal(new Error(`el kiosco no mando "${tipo}": ${salida}`))
-          }, ms)
-          oyentes.push(mirar)
-        })
-      },
-      cerrar: () => socket.destroy(),
-    }
-    socket.setTimeout(5000, () => acabar(new Error(`el kiosco no contesto al /agent: ${salida}`)))
-    socket.on('connect', () => {
-      socket.write(
-        [
-          'GET /agent HTTP/1.1',
-          `Host: 127.0.0.1:${puerto}`,
-          'Connection: Upgrade',
-          'Upgrade: websocket',
-          'Sec-WebSocket-Version: 13',
-          `Sec-WebSocket-Key: ${Buffer.alloc(16, 9).toString('base64')}`,
-          `Origin: http://127.0.0.1:${puerto}`,
-          `Cookie: ${cookie}`,
-          '',
-          '',
-        ].join('\r\n'),
-      )
-    })
-    socket.on('error', acabar)
-    socket.on('data', (trozo) => {
-      buffer = Buffer.concat([buffer, trozo])
-      if (!cabecera) {
-        const texto = buffer.toString('latin1')
-        const fin = texto.indexOf('\r\n\r\n')
-        if (fin < 0) return
-        cabecera = texto.slice(0, fin)
-        buffer = buffer.subarray(fin + 4)
-        if (!cabecera.startsWith('HTTP/1.1 101')) {
-          acabar(new Error(cabecera.split('\r\n')[0]))
-          return
-        }
-        resuelto = true
-        listo(api)
-      }
-      for (;;) {
-        const t = leerTrama(buffer)
-        if (!t) break
-        buffer = buffer.subarray(t.size)
-        if (t.opcode !== 1) continue
-        const mensaje = JSON.parse(t.payload.toString('utf8'))
-        recibidos.push(mensaje)
-        for (const oyente of [...oyentes]) oyente(mensaje)
-      }
-    })
-  })
-}
-
-// --- lo que ve el CDP de mentira -------------------------------------------
-
-async function estado() {
-  return (await (await fetch(`http://127.0.0.1:${cdpPuerto}/estado`)).json())
-}
-
-async function registro() {
-  return (await (await fetch(`http://127.0.0.1:${cdpPuerto}/log`)).json())
-}
-
-async function hasta(condicion, que, ms = 4000) {
-  const fin = Date.now() + ms
-  for (;;) {
-    const ahora = await estado()
-    if (condicion(ahora)) return ahora
-    if (Date.now() > fin) throw new Error(`no llego ${que}: ${JSON.stringify(ahora)}\n${salida.slice(-3000)}`)
-    await new Promise((r) => setTimeout(r, 40))
-  }
-}
-
+const estado = () => estadoDe(kiosco.cdpPuerto)
+const registro = () => registroDe(kiosco.cdpPuerto)
+const hasta = (condicion, que) => hastaKiosco({ caja, cdpPuerto: kiosco.cdpPuerto, condicion, que })
 const flecha = (v) => cliente.mandar({ t: 'key', v })
 
 async function abrir(url, app) {
@@ -266,11 +34,17 @@ async function abrir(url, app) {
 }
 
 before(async () => {
-  await arrancar()
-  const pagina = await fetch(`http://127.0.0.1:${puerto}/`)
-  const galletas = pagina.headers.getSetCookie?.() ?? [pagina.headers.get('set-cookie') ?? '']
-  cliente = await conectar(String(galletas[0]).split(';')[0])
+  kiosco = await montarKiosco(caja)
+  falso = await arrancarMock(caja, kiosco)
+  await esperarCdp(caja, kiosco)
+  cliente = await conectar(caja, kiosco)
   await cliente.esperar('ready')
+})
+
+after(() => {
+  cliente?.cerrar()
+  limpiar(kiosco)
+  limpiar({ proceso: falso })
 })
 
 test(

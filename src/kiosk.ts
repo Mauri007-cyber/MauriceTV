@@ -24,6 +24,8 @@ type KioskOptions = {
   onClose: () => void
   // Campo con el foco en la web abierta, o null si no hay ninguno.
   onFocus?: (focus: Focus | null) => void
+  // El kiosco no pudo hacer algo (por ejemplo, abrir la app: no hay navegador).
+  onError?: (message: string) => void
 }
 
 export function isKiosk(): boolean {
@@ -63,6 +65,11 @@ export function createKiosk(options: KioskOptions): Kiosk | null {
           open?: boolean
           app?: boolean
           f?: Focus | null
+          message?: string
+        }
+        if (message.t === 'error') {
+          options.onError?.(message.message ?? 'la tele no responde')
+          return
         }
         if (message.t === 'focus') {
           options.onFocus?.(message.f ?? null)

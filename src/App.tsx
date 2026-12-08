@@ -308,6 +308,8 @@ export default function App() {
       // El mando necesita saber en que campo escribe para vaciar su caja al
       // cambiar de campo: si no, el PIN de un campo se va al siguiente.
       onFocus: (focus) => roomRef.current?.focus(focus),
+      // Si el kiosco no pudo abrir la app (la tele no responde), se dice.
+      onError: (texto) => notify(texto),
     })
     return () => {
       kioskRef.current = null

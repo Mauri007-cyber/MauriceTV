@@ -15,8 +15,10 @@
 //   {t:'move', dx, dy}
 //   {t:'click'}      {t:'key', v}      {t:'text', v}      {t:'scroll', dy}
 //   {t:'vol', v}     sube, baja o silencia el volumen del sistema (up/down/mute)
-// El agente contesta {t:'ready'}, {t:'state', open} y {t:'focus', f} cada vez
-// que cambia el campo de texto que tiene el foco en la web abierta.
+// El agente contesta {t:'ready'}, {t:'state', open}, {t:'focus', f} (el campo
+// que tiene el foco en la web abierta) y {t:'error', message} cuando no pudo
+// hacer lo que le pidieron. Si el panel pide una app antes de que el navegador
+// esté enganchado, el `open` espera en vez de perderse.
 
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -893,6 +895,15 @@ function broadcast(message) {
 // --- cliente CDP -----------------------------------------------------------
 
 let browserWs = null
+// Se resuelve cuando el navegador ya está enganchado (o rechaza si connectCdp
+// se rinde): el panel puede pedir una app en ese hueco y el mensaje espera aquí
+// en vez de perderse con «sin CDP».
+let avisarCdp = null
+const cdpConectado = new Promise((listo, fallo) => {
+  avisarCdp = { listo, fallo }
+})
+// Si nadie está esperando cuando falla, no puede tumbar el proceso.
+cdpConectado.catch(() => {})
 let cdpId = 0
 const cdpPending = new Map()
 let panelTarget = ''
@@ -965,6 +976,7 @@ async function connectCdp() {
       // Sin esto, cerrar la pestaña de la app por fuera no avisa a nadie.
       await cdp('Target.setDiscoverTargets', { discover: true }, false).catch(() => {})
       console.log(`CDP listo en :${CDP_PORT}`)
+      avisarCdp.listo()
       return
     } catch {
       await new Promise((r) => setTimeout(r, 500))
@@ -1440,6 +1452,15 @@ function numero(valor, tope) {
 
 async function handle(message) {
   if (message.t === 'open' && typeof message.url === 'string') {
+    // El panel se sirve antes de que el kiosco se enganche al navegador: si
+    // pide una app en ese hueco, se espera a que haya CDP (connectCdp reintenta
+    // 30 s) en vez de descartarla. Si no llega, se avisa al panel.
+    if (!browserWs && !(await cdpConectado.then(() => true).catch(() => false))) {
+      console.error('no abro la app: el navegador no contesta')
+      broadcast({ t: 'error', message: 'la tele no responde' })
+      broadcast({ t: 'state', open: false })
+      return
+    }
     await openApp(message.url, typeof message.app === 'string' ? message.app : '')
     return
   }
@@ -1577,6 +1598,9 @@ server.listen(PORT, '127.0.0.1', async () => {
     await ponerEnLaTele(tele)
     vigilarPantallas()
   } catch (error) {
+    // Sin navegador no hay a quién abrirle apps: las que pida el panel se
+    // contestan con un aviso en vez de quedarse esperando.
+    avisarCdp.fallo(error)
     console.error(String(error))
   }
 })
