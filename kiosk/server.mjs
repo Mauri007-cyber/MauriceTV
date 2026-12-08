@@ -900,6 +900,9 @@ let appTarget = ''
 // La app abierta (netflix, prime...): decide si las flechas mueven entre
 // títulos o son del vídeo.
 let appKind = ''
+// La pestaña cuyos scripts ya están enganchados: se registran una vez por
+// pestaña, no en cada cambio de app.
+let enganchada = ''
 let session = ''
 const point = { x: 0, y: 0 }
 // El tamaño de la página: el puntero no puede salirse de la vista, o el ratón
@@ -945,6 +948,7 @@ async function connectCdp() {
             appTarget = ''
             appKind = ''
             session = ''
+            enganchada = ''
             broadcast({ t: 'state', open: false })
             broadcast({ t: 'focus', f: null })
           }
@@ -1048,8 +1052,7 @@ async function openApp(url, app = '') {
         if (!session) await attach(appTarget)
         await cdp('Page.navigate', { url })
         await cdp('Target.activateTarget', { targetId: appTarget }, false)
-        await hookFocus()
-        await hookNav()
+        await hookScripts(appTarget)
         await new Promise((r) => setTimeout(r, 900))
         await paintCursor()
         // El puntero arranca en el centro de la página, no en una esquina.
@@ -1065,13 +1068,13 @@ async function openApp(url, app = '') {
     }
     appTarget = ''
     session = ''
+    enganchada = ''
   }
   const { targetId } = await cdp('Target.createTarget', { url, background: false, newWindow: false }, false)
   appTarget = targetId
   await cdp('Target.activateTarget', { targetId }, false)
   await attach(targetId)
-  await hookFocus()
-  await hookNav()
+  await hookScripts(targetId)
   // Deja que cargue antes de pintar el cursor y avisar.
   await new Promise((r) => setTimeout(r, 900))
   await paintCursor()
@@ -1094,6 +1097,7 @@ async function closeApp() {
   appTarget = ''
   appKind = ''
   session = ''
+  enganchada = ''
   await findPanel()
   if (panelTarget) {
     try {
@@ -1195,16 +1199,28 @@ function onBinding(params) {
   }
 }
 
-async function hookFocus() {
-  try {
-    await cdp('Runtime.enable')
-    await cdp('Runtime.addBinding', { name: 'mtvFoco' })
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FOCUS_SCRIPT })
-    await cdp('Runtime.evaluate', { expression: FOCUS_SCRIPT })
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: VOLUME_SCRIPT })
-    await cdp('Runtime.evaluate', { expression: VOLUME_SCRIPT })
-  } catch {
-    /* sin foco el mando sigue funcionando */
+// Los scripts se enganchan UNA vez por pestaña: Page.addScriptToEvaluateOnNewDocument
+// se queda en la pestaña y el navegador lo vuelve a ejecutar en cada documento.
+// Registrarlo en cada cambio de app dejaba otra copia por navegación y, zapeando
+// un rato, decenas de copias del mismo script dentro del navegador.
+async function hookScripts(targetId) {
+  if (enganchada !== targetId) {
+    enganchada = targetId
+    try {
+      await cdp('Runtime.enable')
+      await cdp('Runtime.addBinding', { name: 'mtvFoco' })
+      for (const source of [FOCUS_SCRIPT, VOLUME_SCRIPT, NAV_SCRIPT]) {
+        await cdp('Page.addScriptToEvaluateOnNewDocument', { source })
+      }
+    } catch {
+      // Si el navegador no lo admite, se reintenta en la próxima app abierta.
+      enganchada = ''
+    }
+  }
+  // Lo registrado solo entra en las páginas siguientes: en la que ya está
+  // abierta hay que ejecutarlo ahora (los scripts no se duplican si ya están).
+  for (const source of [FOCUS_SCRIPT, VOLUME_SCRIPT, NAV_SCRIPT]) {
+    await cdp('Runtime.evaluate', { expression: source }).catch(() => {})
   }
 }
 
@@ -1355,16 +1371,6 @@ async function activate() {
     return (await evaluate('Boolean(window.__mtvEnter && window.__mtvEnter())')) === true
   } catch {
     return false
-  }
-}
-
-async function hookNav() {
-  try {
-    await cdp('Runtime.enable')
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: NAV_SCRIPT })
-    await cdp('Runtime.evaluate', { expression: NAV_SCRIPT })
-  } catch {
-    /* sin navegación, las teclas siguen yendo a la web */
   }
 }
 

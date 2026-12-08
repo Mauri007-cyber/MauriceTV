@@ -381,3 +381,56 @@ test(
     assert.deepEqual(visto.marcados, ['Título 1'])
   },
 )
+
+test(
+  'los scripts se registran una vez por pestaña y no en cada cambio de app',
+  { timeout: 30000 },
+  async () => {
+    // Tres apps abiertas en la misma pestaña: Netflix, YouTube y otra vez
+    // Netflix. El navegador reaplica lo registrado en cada documento, así que
+    // apuntarlo en cada cambio dejaba una copia más del mismo script por
+    // navegación.
+    const apuntado = await registro()
+    const puestos = apuntado.filter((m) => m.method === 'Page.addScriptToEvaluateOnNewDocument')
+    assert.equal(puestos.length, 3, 'los scripts se volvieron a registrar al cambiar de app')
+    const fuentes = puestos.map((m) => String(m.params.source))
+    for (const marca of ['__mtvFocusHook', '__mtvVolumen', '__mtvNav']) {
+      assert.equal(
+        fuentes.filter((s) => s.includes(marca)).length,
+        1,
+        `el script ${marca} quedo registrado mas de una vez`,
+      )
+      // Pero en cada página abierta se ejecuta: si no, la app nueva se queda
+      // sin navegación entre títulos hasta la siguiente navegación.
+      const corridas = apuntado.filter(
+        (m) => m.method === 'Runtime.evaluate' && String(m.params.expression).includes(marca),
+      )
+      assert.ok(corridas.length >= 3, `no se ejecuto ${marca} en cada app abierta`)
+    }
+    assert.equal(
+      apuntado.filter((m) => m.method === 'Runtime.addBinding').length,
+      1,
+      'el aviso de foco se engancho mas de una vez',
+    )
+  },
+)
+
+test(
+  'al cerrar y volver a abrir, la pestaña nueva se engancha otra vez',
+  { timeout: 30000 },
+  async () => {
+    // Si el «ya enganchada» no se olvidara al cerrar, la pestaña nueva se
+    // quedaría sin los scripts para sus próximos documentos.
+    const antes = (await registro()).length
+    const marca = cliente.marcar()
+    cliente.mandar({ t: 'close' })
+    assert.equal((await cliente.esperar('state', marca)).open, false)
+
+    await abrir('https://www.netflix.com/browse', 'netflix')
+    const nuevos = (await registro()).slice(antes).filter((m) => m.method === 'Page.addScriptToEvaluateOnNewDocument')
+    assert.equal(nuevos.length, 3, 'la pestaña nueva no se engancho')
+    await flecha('ArrowRight')
+    const visto = await hasta((x) => x.foco === 'Título 1', 'el primer título tras reabrir')
+    assert.deepEqual(visto.marcados, ['Título 1'])
+  },
+)

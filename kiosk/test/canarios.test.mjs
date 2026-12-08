@@ -169,7 +169,10 @@ test('las flechas mueven entre títulos y el puntero no se sale de la página', 
   assert.match(servidor, /const NAV_APPS = new Set/)
   assert.match(servidor, /window\.__mtvNav = \(dir\)/)
   assert.match(servidor, /window\.__mtvEnter = \(\)/)
-  assert.match(servidor, /await hookNav\(\)/)
+  // Una sola vez por pestaña: el navegador reaplica lo registrado en cada
+  // documento, así que repetirlo en cada cambio de app lo acumulaba.
+  assert.match(servidor, /async function hookScripts\(targetId\)/)
+  assert.match(servidor, /if \(enganchada !== targetId\)/)
   assert.match(servidor, /message\.v\.startsWith\('Arrow'\) && \(await navigate\(message\.v\)\)/)
   // El puntero de verdad no puede salir de la página: fuera de ella el clic
   // y la rueda no hacen nada (se trababa al scrollear al borde).

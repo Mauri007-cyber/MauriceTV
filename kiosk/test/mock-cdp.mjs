@@ -185,8 +185,8 @@ function apuntar(method, params) {
   const copia = params ? JSON.parse(JSON.stringify(params)) : {}
   // El script de navegación entero no cabe en el registro y no aporta: se
   // recorta, pero las llamadas cortas (__mtvNav, __mtvEnter) se ven enteras.
-  if (method === 'Runtime.evaluate' && typeof copia.expression === 'string' && copia.expression.length > 300) {
-    copia.expression = `${copia.expression.slice(0, 300)}…`
+  for (const clave of ['expression', 'source']) {
+    if (typeof copia[clave] === 'string' && copia[clave].length > 300) copia[clave] = `${copia[clave].slice(0, 300)}…`
   }
   log.push({ method, params: copia })
 }
