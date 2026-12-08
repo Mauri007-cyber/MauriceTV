@@ -93,4 +93,7 @@ node server.mjs --no-browser --port 8790 --dist ..\panel\dist
 ```
 
 Y en `test/` hay un CDP simulado (`mock-cdp.mjs`) y un cliente que hace de panel
-(`panel-client.mjs`) para comprobar el puente sin abrir navegador.
+(`panel-client.mjs`) para comprobar el puente sin abrir navegador. El CDP
+simulado ejecuta de verdad el script que el agente inyecta sobre un DOM mínimo,
+así que `navegacion.test.mjs` comprueba ahí que una flecha enfoca el título
+siguiente, que el OK lo abre y que en YouTube la tecla sigue siendo del vídeo.
