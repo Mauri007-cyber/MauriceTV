@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import {
+  apuntarEvento,
   elegirPantalla,
   firmaVale,
   hashEnSumas,
@@ -131,6 +132,23 @@ test('masNueva compara numero a numero (1.1.10 es mas nueva que 1.1.9)', () => {
   assert.equal(masNueva('2.0.0', '1.99.99'), true)
   assert.equal(masNueva('', '1.0.0'), false)
   assert.equal(masNueva('1.0.0', ''), true)
+})
+
+test('los eventos recientes: el nuevo delante y el viejo se tira', () => {
+  // Ajustes enseña los últimos 60; sin tope, la tele encendida días se queda
+  // con una lista que no para de crecer.
+  const uno = apuntarEvento([], { que: 'open' })
+  assert.deepEqual(uno, [{ que: 'open' }])
+  const dos = apuntarEvento(uno, { que: 'key' })
+  assert.deepEqual(dos.map((evento) => evento.que), ['key', 'open'])
+  const corta = apuntarEvento([1, 2, 3], 0, 2)
+  assert.deepEqual(corta, [0, 1])
+  // Sin lista buena no revienta (el kiosco arranca con undefined).
+  assert.deepEqual(apuntarEvento(null, { que: 'close' }), [{ que: 'close' }])
+  // No muta la que le pasan: Ajustes puede estar leyéndola.
+  const original = [{ que: 'open' }]
+  apuntarEvento(original, { que: 'key' })
+  assert.equal(original.length, 1)
 })
 
 test('la version instalada se lee del INI y del version.txt', () => {

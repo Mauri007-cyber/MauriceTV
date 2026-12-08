@@ -126,3 +126,14 @@ export function versionInstalada(ini, texto) {
   const linea = /^\s*version\s*=\s*(.+)$/im.exec(String(ini || ''))?.[1]
   return (linea ?? '').trim() || String(texto || '').trim()
 }
+
+// --- eventos recientes ------------------------------------------------------
+
+// Los últimos eventos del kiosco (abrir, teclas, errores): Ajustes los enseña
+// para saber qué pasó en la tele sin abrir una consola. Los nuevos van delante
+// y los viejos se tiran; de lo que se escribe solo se apunta cuánto, nunca el
+// texto (un PIN o una contraseña acabarían en Ajustes).
+export function apuntarEvento(eventos, evento, tope = 60) {
+  const lista = Array.isArray(eventos) ? eventos : []
+  return [evento, ...lista].slice(0, Math.max(1, tope))
+}

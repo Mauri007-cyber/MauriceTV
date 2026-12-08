@@ -9,6 +9,8 @@ import type { Kiosk } from './kiosk'
 import Core from './Core'
 import Mundo from './mundos/Mundo'
 import { atarVisibilidad, observarLienzos, vigilarFps } from './mundos/ritmo'
+import { textoDiagnostico } from './diagnostico.mjs'
+import type { DiagKiosco } from './diagnostico.mjs'
 import type { Medida } from './mundos/ritmo'
 import Esqueleto from './mundos/esqueleto'
 import { atarElastico } from './mundos/elastico.mjs'
@@ -134,6 +136,9 @@ export default function App() {
   const [kioskOpen, setKioskOpen] = useState(false)
   // Monitores que ve el kiosco y donde dejo la ventana, para probar en el PC.
   const [pantalla, setPantalla] = useState<string | null>(null)
+  // Lo que cuenta el kiosco en /diagnostico: versiones, resolución de verdad,
+  // CDP y los últimos eventos. Ajustes lo refresca mientras está abierto.
+  const [kioscoDiag, setKioscoDiag] = useState<DiagKiosco | null>(null)
   // Monitores que ve el kiosco (para elegir en cuál se ve) y versión instalada.
   const [pantallas, setPantallas] = useState<Monitor[]>([])
   const [version, setVersion] = useState<{
@@ -823,6 +828,31 @@ export default function App() {
     })()
   }, [])
 
+  // Con Ajustes delante se pregunta al kiosco cómo va cada 2 s: en la tele no
+  // hay consola, así que lo que se ve aquí es lo único que se puede contar
+  // cuando algo «sigue igual».
+  useEffect(() => {
+    if (view !== 'settings') return
+    let vivo = true
+    const mirar = async () => {
+      try {
+        const reply = await fetch('/diagnostico', { cache: 'no-store' })
+        if (!reply.ok) throw new Error(String(reply.status))
+        const datos = (await reply.json()) as DiagKiosco
+        if (vivo) setKioscoDiag(datos)
+      } catch {
+        // Navegador normal, sin MauriceTV: no hay a quién preguntar.
+        if (vivo) setKioscoDiag(null)
+      }
+    }
+    void mirar()
+    const timer = window.setInterval(() => void mirar(), 2000)
+    return () => {
+      vivo = false
+      window.clearInterval(timer)
+    }
+  }, [view])
+
   // "Buscar ahora": fuerza la consulta (el kiosco la guarda 6 h) y vuelve a pintar.
   const mirarVersion = async () => {
     try {
@@ -990,6 +1020,28 @@ export default function App() {
               <code>{medida.fps > 0 ? `${medida.fps} fps` : 'sin medida'}</code>
               <code>{medida.montados ? 'lienzos montados' : 'lienzos sueltos'}</code>
             </div>
+            {kioscoDiag ? (
+              <pre className="diag-box">
+                {textoDiagnostico(kioscoDiag, {
+                  ahora: Date.now(),
+                  commit: __COMMIT__,
+                  build: __BUILD__,
+                  fps: medida.fps,
+                  lienzos: medida.montados,
+                  panel: {
+                    ancho: window.innerWidth,
+                    alto: window.innerHeight,
+                    dpr: window.devicePixelRatio,
+                    pantallaAncho: window.screen.width,
+                    pantallaAlto: window.screen.height,
+                  },
+                })}
+              </pre>
+            ) : (
+              <p className="muted small">
+                Diagnóstico: sin kiosco. Panel: build <code>{__COMMIT__}</code> · <code>{__BUILD__}</code>
+              </p>
+            )}
             <div className="row">
               <label className="switch">
                 <input

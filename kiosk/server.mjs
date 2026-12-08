@@ -29,6 +29,7 @@ import { extname, isAbsolute, join, relative, resolve, dirname } from 'node:path
 import { fileURLToPath } from 'node:url'
 
 import {
+  apuntarEvento,
   elegirPantalla,
   firmaVale,
   hashEnSumas,
@@ -98,6 +99,13 @@ let vigia = null
 // abrir una consola.
 const estado = { pantallas: [], tele: null, ventana: null, actualizacion: null }
 
+// Los últimos eventos (abrir, teclas, errores) para el diagnóstico de Ajustes:
+// en la tele no hay consola, y sin esto un «sigue igual» no dice nada.
+let eventos = []
+function anotar(que, detalle = '') {
+  eventos = apuntarEvento(eventos, { cuando: Date.now(), que, detalle })
+}
+
 function cerrarVigia() {
   if (!vigia) return
   try {
@@ -123,12 +131,41 @@ async function diagnosticoPantalla() {
   }
   return {
     plataforma: process.platform,
+    version: VERSION,
+    origen: ORIGEN_VERSION,
+    portable: PORTABLE,
     pantallas: estado.pantallas,
     tele: estado.tele,
     ventana,
     vigilante: Boolean(vigia),
     cdp: Boolean(browserWs),
     panel: Boolean(panelTarget),
+    app: { abierta: Boolean(appTarget), tipo: appKind },
+    // Lo que mide la página abierta, no lo que dice Windows: es la resolución
+    // que está viendo la tele.
+    resolucion: await resolucionApp(),
+    eventos: eventos.slice(0, 20),
+  }
+}
+
+// La resolución que ve la pestaña abierta y su escala: es la de la tele, no la
+// que diga Windows. Sin app abierta devuelve null y el panel pone la suya.
+async function resolucionApp() {
+  if (!appTarget || !session) return null
+  try {
+    const texto = await evaluate(
+      'JSON.stringify({ ancho: innerWidth, alto: innerHeight, dpr: devicePixelRatio, pantallaAncho: screen.width, pantallaAlto: screen.height })',
+    )
+    const datos = JSON.parse(String(texto))
+    return {
+      ancho: Number(datos.ancho) || 0,
+      alto: Number(datos.alto) || 0,
+      dpr: Number(datos.dpr) || 1,
+      pantallaAncho: Number(datos.pantallaAncho) || 0,
+      pantallaAlto: Number(datos.pantallaAlto) || 0,
+    }
+  } catch {
+    return null
   }
 }
 
@@ -863,6 +900,7 @@ server.on('upgrade', (req, socket) => {
         // Un mensaje que falla (un clic con el navegador aun arrancando) no
         // puede tumbar al agente: se apunta y se sigue.
         void handle(JSON.parse(parsed.payload.toString('utf8'))).catch((error) => {
+          anotar('error', String(error))
           console.error('mando:', String(error))
         })
       } catch {
@@ -956,6 +994,7 @@ async function connectCdp() {
           // La pestana de la app se cerro por fuera (Ctrl+W, crash, login de
           // terceros): el panel se entera y el mando vuelve a «inicio».
           if (message.params?.targetId === appTarget) {
+            anotar('app-cerrada', appKind)
             appTarget = ''
             appKind = ''
             session = ''
@@ -1456,21 +1495,25 @@ async function handle(message) {
     // pide una app en ese hueco, se espera a que haya CDP (connectCdp reintenta
     // 30 s) en vez de descartarla. Si no llega, se avisa al panel.
     if (!browserWs && !(await cdpConectado.then(() => true).catch(() => false))) {
+      anotar('error', 'abrir sin navegador')
       console.error('no abro la app: el navegador no contesta')
       broadcast({ t: 'error', message: 'la tele no responde' })
       broadcast({ t: 'state', open: false })
       return
     }
+    anotar('open', `${typeof message.app === 'string' && message.app ? message.app : 'web'} ${message.url}`)
     await openApp(message.url, typeof message.app === 'string' ? message.app : '')
     return
   }
   if (message.t === 'close') {
+    anotar('close', appKind)
     await closeApp()
     return
   }
   if (message.t === 'back') {
     // Atrás dentro de la app abierta: vuelve una página, no cierra la web.
     if (!appTarget || !session) return
+    anotar('back')
     try {
       await cdp('Runtime.evaluate', { expression: 'history.back()' })
       // La página nueva no tiene el título enfocado de la anterior.
@@ -1481,6 +1524,7 @@ async function handle(message) {
     return
   }
   if (message.t === 'vol' && typeof message.v === 'string') {
+    anotar('vol', message.v)
     await volume(message.v)
     return
   }
@@ -1498,6 +1542,7 @@ async function handle(message) {
     return
   }
   if (message.t === 'click') {
+    anotar('click')
     dentro()
     await paintCursor()
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y, button: 'none' })
@@ -1506,6 +1551,7 @@ async function handle(message) {
     return
   }
   if (message.t === 'scroll') {
+    anotar('scroll', String(numero(message.dy, 4000)))
     dentro()
     await cdp('Input.dispatchMouseEvent', {
       type: 'mouseWheel',
@@ -1517,6 +1563,8 @@ async function handle(message) {
     return
   }
   if (message.t === 'text' && typeof message.v === 'string') {
+    // Del texto solo se apunta cuánto: podría ser un PIN.
+    anotar('text', `${message.v.length} letras`)
     // insertText escribe en el campo que tenga el foco, como el teclado real.
     await cdp('Input.insertText', { text: message.v })
     return
@@ -1527,9 +1575,16 @@ async function handle(message) {
     // En los reproductores y en los campos de texto, las teclas siguen siendo
     // de la página, como antes.
     if (NAV_APPS.has(appKind)) {
-      if (message.v.startsWith('Arrow') && (await navigate(message.v))) return
-      if (message.v === 'Enter' && (await activate())) return
+      if (message.v.startsWith('Arrow') && (await navigate(message.v))) {
+        anotar('key', `${message.v} · titulos`)
+        return
+      }
+      if (message.v === 'Enter' && (await activate())) {
+        anotar('key', 'Enter · pulsa')
+        return
+      }
     }
+    anotar('key', `${message.v} · pagina`)
     await pressKey(message.v)
   }
 }

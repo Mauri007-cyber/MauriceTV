@@ -112,6 +112,8 @@ function montar(pagina) {
     }),
     innerWidth: 1280,
     innerHeight: 720,
+    devicePixelRatio: 1,
+    screen: { width: 1280, height: 720 },
     setTimeout,
     clearTimeout,
     console,
